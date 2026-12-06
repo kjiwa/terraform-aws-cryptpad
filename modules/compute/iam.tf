@@ -29,15 +29,21 @@ data "aws_iam_policy_document" "instance" {
     resources = ["*"]
   }
 
-  # Attach/detach scoped to the data volume; the instance side by tag.
+  # The volume is named by ARN, so it needs no tag condition. Its Project tag
+  # is whatever the caller's default tags say, which need not be this name.
   statement {
-    sid     = "EBSAttachDetach"
-    effect  = "Allow"
-    actions = ["ec2:AttachVolume", "ec2:DetachVolume"]
-    resources = [
-      var.ebs_volume_arn,
-      "arn:aws:ec2:${var.region}:${data.aws_caller_identity.current.account_id}:instance/*",
-    ]
+    sid       = "EBSAttachDetachVolume"
+    effect    = "Allow"
+    actions   = ["ec2:AttachVolume", "ec2:DetachVolume"]
+    resources = [var.ebs_volume_arn]
+  }
+
+  # The instance side is constrained by tag.
+  statement {
+    sid       = "EBSAttachDetachInstance"
+    effect    = "Allow"
+    actions   = ["ec2:AttachVolume", "ec2:DetachVolume"]
+    resources = ["arn:aws:ec2:${var.region}:${data.aws_caller_identity.current.account_id}:instance/*"]
     condition {
       test     = "StringEquals"
       variable = "aws:ResourceTag/Project"

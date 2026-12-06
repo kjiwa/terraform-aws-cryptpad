@@ -141,10 +141,19 @@ run "attach_volume_is_scoped_to_the_one_volume" {
     condition = anytrue([
       for s in data.aws_iam_policy_document.instance.statement :
       contains(s.actions, "ec2:AttachVolume")
-      && s.resources == toset([var.ebs_volume_arn, "arn:aws:ec2:us-east-1:123456789012:instance/*"])
+      && s.resources == toset([var.ebs_volume_arn])
+      && length(s.condition) == 0
+    ])
+    error_message = "AttachVolume must name the one volume, without a tag condition that the caller's default tags could break."
+  }
+  assert {
+    condition = anytrue([
+      for s in data.aws_iam_policy_document.instance.statement :
+      contains(s.actions, "ec2:AttachVolume")
+      && s.resources == toset(["arn:aws:ec2:us-east-1:123456789012:instance/*"])
       && anytrue([for c in s.condition : c.variable == "aws:ResourceTag/Project" && toset(c.values) == toset(["cryptpad"])])
     ])
-    error_message = "AttachVolume must name the one volume and tag-condition the instance side."
+    error_message = "The instance side of AttachVolume must be tag-conditioned."
   }
 }
 

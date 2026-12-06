@@ -44,7 +44,7 @@ See [examples/minimal](examples/minimal). The identity provider needs a confiden
 The certificate and the distribution each wait on DNS records that exist only after the step before.
 
 1. Apply `module.edge.aws_acm_certificate.this`, then publish the validation records. A targeted apply does not write outputs, so read them with `aws acm describe-certificate --region us-east-1`.
-2. Apply everything. The first build starts when the delivery objects are written and takes a few minutes; the instance installs the release at its next converge tick.
+2. Apply everything. The edge waits for the Auto Scaling group to launch an instance, because CloudFront rejects a VPC origin with no real target. S3 may not have started delivering event notifications when the first build source is written, so if `aws codebuild list-builds-for-project --project-name <build_project_name>` is empty, start one with `aws codebuild start-build`. The instance installs the release at its next converge tick, within five minutes of the build finishing.
 3. Publish the two host CNAMEs from `dns_records`.
 
 ## Operations
