@@ -8,7 +8,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 - The VPC origin and the repoint Lambda come from keel v0.6.1's `vpc-origin-repoint` module instead of this repository's copy. Every resource moves to the module through `moved` blocks without replacement, so the plan must show only moves and the Lambda's code update. The Lambda now budgets its runtime against its own deadline.
 - The edge no longer outputs `vpc_origin_parameter_arn`; nothing read it.
-- keel `data-volume` and `ami-updater` are pinned to v0.6.0.
+- keel `data-volume` and `ami-updater` are pinned to v0.6.1.
 
 ## [0.1.2] - 2026-12-06
 
