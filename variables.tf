@@ -1,0 +1,173 @@
+variable "name" {
+  description = "Prefix for resource names, and the Project tag value the instance, its IAM conditions and the repoint Lambda key on."
+  type        = string
+  default     = "cryptpad"
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{0,23}$", var.name))
+    error_message = "name must be lowercase letters, digits and hyphens, start with a letter and have at most 24 characters, because it prefixes names with tight length limits such as IAM roles and the delivery bucket."
+  }
+}
+
+variable "hosts" {
+  description = "Fully qualified hostnames CryptPad serves: the main origin and the sandbox origin it isolates untrusted content on. The sandbox must be a different hostname, and one certificate covers both."
+  type = object({
+    main    = string
+    sandbox = string
+  })
+
+  validation {
+    condition     = alltrue([for host in values(var.hosts) : can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]*[a-z0-9]$", host))]) && var.hosts.main != var.hosts.sandbox
+    error_message = "hosts.main and hosts.sandbox must be different lowercase hostnames, because CryptPad's security model depends on serving untrusted documents from an origin other than the main one."
+  }
+}
+
+variable "oidc" {
+  description = "OIDC client CryptPad signs people in with. issuer is the identity provider's issuer URL, client_id its app client and user_pool_id the Cognito pool the instance reads the client secret from at boot, so no secret passes through this module's inputs."
+  type = object({
+    provider_name = optional(string, "Single sign-on")
+    issuer        = string
+    client_id     = string
+    user_pool_id  = string
+  })
+
+  validation {
+    condition     = startswith(var.oidc.issuer, "https://")
+    error_message = "oidc.issuer must be an https:// URL, because OpenID Connect discovery over an unencrypted link lets anyone on the path substitute the signing keys."
+  }
+}
+
+variable "cryptpad_version" {
+  description = "CryptPad git tag the build installs."
+  type        = string
+  default     = "2026.10.2"
+}
+
+variable "sso_plugin_version" {
+  description = "cryptpad/sso git tag the build installs. It must support the CryptPad version."
+  type        = string
+  default     = "1.0.0"
+}
+
+variable "node_version" {
+  description = "Node.js release the bundle ships, which must satisfy the engines CryptPad declares for cryptpad_version."
+  type        = string
+}
+
+variable "instance_types" {
+  description = "arm64 instance types the Auto Scaling group may use, each with at least 2 GiB of memory, which CryptPad's developers recommend. A Spot pool is chosen among them at launch and the rightsize watchdog replaces the instance when a cheaper one appears."
+  type        = list(string)
+  default     = ["t4g.small", "t4g.medium"]
+
+  validation {
+    condition     = length(var.instance_types) > 0 && alltrue([for type in var.instance_types : can(regex("^[a-z][a-z0-9]*g\\.[a-z0-9]+$", type))])
+    error_message = "instance_types needs at least one Graviton type such as t4g.small, because the bundle is built for arm64 only."
+  }
+}
+
+variable "spot_enabled" {
+  description = "Run the instance on Spot. False runs it On-Demand, at roughly three times the price and without reclaim outages."
+  type        = bool
+  default     = true
+}
+
+variable "ami_id" {
+  description = "Pins the arm64 AMI by ID, which stops the AMI updater from moving it. Null follows the latest Amazon Linux 2023 image."
+  type        = string
+  default     = null
+}
+
+variable "ami_max_age_days" {
+  description = "Age in days past which the running instance's AMI makes the AMI updater replace the instance, once a newer one is targeted. The replacement is an outage of several minutes. Ignored with ami_id."
+  type        = number
+  default     = 14
+
+  validation {
+    condition     = var.ami_max_age_days >= 0
+    error_message = "ami_max_age_days must not be negative."
+  }
+}
+
+variable "rightsize_schedule" {
+  description = "systemd OnCalendar expression for the rightsize watchdog, which replaces the instance when the cheapest eligible Spot pool costs at most 75% of the current type's price. Spot only."
+  type        = string
+  default     = "*-*-* 09:00:00 UTC"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9 :*,./_+-]+$", var.rightsize_schedule))
+    error_message = "rightsize_schedule must be a systemd OnCalendar expression (see systemd.time(7)) of letters, digits, spaces and : * , . / _ + - only, because it is written into the boot script."
+  }
+}
+
+variable "rightsize_min_uptime_hours" {
+  description = "Minimum instance uptime before the rightsize watchdog may force a replacement, which bounds churn."
+  type        = number
+  default     = 3
+
+  validation {
+    condition     = var.rightsize_min_uptime_hours == floor(var.rightsize_min_uptime_hours) && var.rightsize_min_uptime_hours >= 1
+    error_message = "rightsize_min_uptime_hours must be a whole number of hours, at least 1."
+  }
+}
+
+variable "data_volume_size_gib" {
+  description = "Size in GiB of the encrypted EBS volume holding every user's data. It cannot shrink, and growing it is an online operation."
+  type        = number
+  default     = 10
+
+  validation {
+    condition     = var.data_volume_size_gib >= 4 && var.data_volume_size_gib == floor(var.data_volume_size_gib)
+    error_message = "data_volume_size_gib must be a whole number of at least 4, because CryptPad's code and data directories need that much headroom."
+  }
+}
+
+variable "data_volume_snapshot_id" {
+  description = "Snapshot to create the data volume from, for restoring a backup. Null creates an empty volume."
+  type        = string
+  default     = null
+}
+
+variable "backup" {
+  description = "Backup of the data volume through one AWS Backup plan: local, cross_region, cross_account or disabled. See the keel data-volume module for each mode."
+  type = object({
+    mode                  = optional(string, "local")
+    schedule              = optional(string, "cron(0 3 * * ? *)")
+    retention_days        = optional(number, 7)
+    remote_retention_days = optional(number, 0)
+    account_id            = optional(string)
+    dest_vault_name       = optional(string)
+  })
+  default = {}
+
+  validation {
+    condition     = contains(["local", "cross_region", "cross_account", "disabled"], var.backup.mode)
+    error_message = "backup.mode must be one of local, cross_region, cross_account or disabled."
+  }
+
+  validation {
+    condition     = var.backup.mode != "cross_account" || can(regex("^[0-9]{12}$", var.backup.account_id))
+    error_message = "backup.mode cross_account requires backup.account_id, a 12-digit AWS account ID, because Backup copies each recovery point into that account's vault."
+  }
+}
+
+variable "backup_region" {
+  description = "Destination region for off-site backup copies. The replica vault exists there only under cross_region."
+  type        = string
+  default     = "us-east-2"
+}
+
+variable "alarm_email" {
+  description = "Address that receives the operational alarms: the AMI updater's age and error alarms. Confirm the SNS subscription from the email after the first apply."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._%+-]+@([a-z0-9-]+\\.)+[a-z]{2,}$", var.alarm_email))
+    error_message = "alarm_email must be a plain email address."
+  }
+}
+
+variable "enforce_mfa" {
+  description = "Ask every user for a TOTP code at login, through CryptPad's mandatory two-factor setting. Whether it applies to sign-ins through the identity provider is unverified, so leave it off unless a test shows it does."
+  type        = bool
+  default     = false
+}

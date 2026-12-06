@@ -1,0 +1,15 @@
+.terraform/
+.terraform.lock.hcl
+!examples/*/.terraform.lock.hcl
+*.tfstate
+*.tfstate.backup
+*.tfplan
+node_modules/
+.idea/
+.vscode/
+.DS_Store
+.claude/
+modules/*/desired.zip
+modules/*/lambda/*.zip
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,280 @@
+#!/bin/sh
+# The deploy mechanism: a pull timer needs no agent or inbound path, and a
+# Spot replacement converges itself. Every tick, under an exclusive lock:
+# fetch the release pointer (current.json); if it names a release that is not
+# installed, download, verify and extract it beside the previous one; prepare
+# the app (persistent data links, application_config.js, sso.js); switch
+# /opt/cryptpad/current atomically; restart cryptpad.service only when the
+# release or the rendered sso.js changed, or start it if it is not running
+# (cryptpad.service is never enabled by boot). Any failure exits non-zero with
+# the previous release still live; DATA_DIR/.release is written last, so a
+# half-applied tick is retried whole.
+#
+# Fires on cryptpad-converge.timer. Sources /etc/cryptpad/instance.env,
+# written by boot.
+set -eu
+
+readonly INSTANCE_ENV="${INSTANCE_ENV:-/etc/cryptpad/instance.env}"
+readonly CONFIG_DIR="${CONFIG_DIR:-/etc/cryptpad}"
+readonly OPT_DIR="${OPT_DIR:-/opt/cryptpad}"
+readonly LOCK_FILE="${LOCK_FILE:-/run/cryptpad-converge.lock}"
+readonly ARTIFACT_PREFIX="artifacts"
+readonly CRYPTPAD_USER="cryptpad"
+readonly DRAIN_MARKER="${DRAIN_MARKER:-/run/cryptpad-drained}"
+readonly SERVICE="cryptpad.service"
+readonly DATA_SUBDIRS="datastore data block blob customize"
+readonly CURRENT_LINK="$OPT_DIR/current"
+readonly SSO_FILE="$CONFIG_DIR/sso.js"
+
+# Set when the release or sso.js changed in this tick; drives the restart.
+RELEASE_CHANGED=0
+SSO_CHANGED=0
+
+AWS_USE_DUALSTACK_ENDPOINT=true
+export AWS_USE_DUALSTACK_ENDPOINT
+
+log() {
+  echo "[converge] $*"
+}
+
+fail() {
+  echo "[converge] ERROR: $*" >&2
+  exit 1
+}
+
+load_env() {
+  [ -f "$INSTANCE_ENV" ] || fail "$INSTANCE_ENV not found; boot incomplete"
+  # shellcheck disable=SC1090
+  . "$INSTANCE_ENV"
+  [ -n "${REGION:-}" ] || fail "REGION missing from $INSTANCE_ENV"
+  [ -n "${BUCKET:-}" ] || fail "BUCKET missing from $INSTANCE_ENV"
+  [ -n "${USER_POOL_ID:-}" ] || fail "USER_POOL_ID missing from $INSTANCE_ENV"
+  [ -n "${DATA_DIR:-}" ] || fail "DATA_DIR missing from $INSTANCE_ENV"
+}
+
+# Not part of the AL2023 base image.
+ensure_jq() {
+  command -v jq >/dev/null 2>&1 && return 0
+  log "Installing jq..."
+  dnf install -y jq
+}
+
+# ---- release ----
+
+# Prints the pointer JSON after validating its fields.
+fetch_pointer() {
+  _fetch_pointer_json="$(aws s3 cp "s3://$BUCKET/$ARTIFACT_PREFIX/current.json" - \
+    --region "$REGION")" || fail "could not fetch $ARTIFACT_PREFIX/current.json"
+  _fetch_pointer_key="$(printf '%s' "$_fetch_pointer_json" | jq -r '.artifact_key // empty')"
+  _fetch_pointer_sha="$(printf '%s' "$_fetch_pointer_json" | jq -r '.sha256 // empty')"
+  [ -n "$_fetch_pointer_key" ] || fail "current.json has no artifact_key"
+  case "$_fetch_pointer_sha" in
+  *[!0-9a-f]* | "") fail "current.json sha256 is not a hex digest" ;;
+  esac
+  [ "${#_fetch_pointer_sha}" -eq 64 ] || fail "current.json sha256 is not 64 characters"
+  printf '%s\n' "$_fetch_pointer_json"
+}
+
+file_sha256() {
+  _file_sha256_out="$(sha256sum "$1")"
+  printf '%s\n' "${_file_sha256_out%% *}"
+}
+
+# $1 = artifact key, $2 = expected sha256, $3 = destination release dir.
+# Extracts into a staging directory and renames it into place, so a failed
+# download, checksum or extraction never leaves a partial release.
+install_release() {
+  _install_release_work="$OPT_DIR/.incoming-$2"
+  rm -rf "$_install_release_work"
+  mkdir -p "$_install_release_work"
+  log "Downloading $1..."
+  aws s3 cp "s3://$BUCKET/$1" "$_install_release_work/bundle.tar.gz" --region "$REGION" ||
+    fail "could not download $1"
+  _install_release_got="$(file_sha256 "$_install_release_work/bundle.tar.gz")"
+  [ "$_install_release_got" = "$2" ] || fail "checksum mismatch for $1; discarding"
+  mkdir "$_install_release_work/release"
+  tar -xzf "$_install_release_work/bundle.tar.gz" -C "$_install_release_work/release" ||
+    fail "could not extract $1"
+  [ -d "$_install_release_work/release/app" ] && [ -d "$_install_release_work/release/node" ] ||
+    fail "$1 lacks node/ or app/"
+  rm -rf "$3"
+  mv "$_install_release_work/release" "$3"
+  rm -rf "$_install_release_work"
+}
+
+# Repoints the link with a rename, which replaces it atomically; an in-place
+# `ln -sfn` unlinks first and leaves a window with no current release.
+activate_release() {
+  rm -f "$CURRENT_LINK.new"
+  ln -s "$1" "$CURRENT_LINK.new"
+  mv -T "$CURRENT_LINK.new" "$CURRENT_LINK"
+}
+
+# Keeps the new release and the one it replaced.
+prune_releases() {
+  for _prune_releases_dir in "$OPT_DIR"/*; do
+    [ -d "$_prune_releases_dir" ] && [ ! -L "$_prune_releases_dir" ] || continue
+    [ "$_prune_releases_dir" = "$1" ] && continue
+    [ "$_prune_releases_dir" = "$2" ] && continue
+    log "Pruning old release $_prune_releases_dir"
+    rm -rf "$_prune_releases_dir"
+  done
+}
+
+# ---- app preparation ----
+
+# $1 = release dir. Persistent state lives under DATA_DIR; the release only
+# carries symlinks to it.
+link_data() {
+  for _link_data_name in $DATA_SUBDIRS; do
+    mkdir -p "$DATA_DIR/$_link_data_name"
+    chown "$CRYPTPAD_USER:$CRYPTPAD_USER" "$DATA_DIR/$_link_data_name"
+    if [ ! -L "$1/app/$_link_data_name" ]; then
+      rm -rf "${1:?}/app/$_link_data_name"
+      ln -s "$DATA_DIR/$_link_data_name" "$1/app/$_link_data_name"
+    fi
+  done
+}
+
+random_hex() {
+  _random_hex_out="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+  [ "${#_random_hex_out}" -eq 64 ] || fail "could not generate a random value"
+  printf '%s\n' "$_random_hex_out"
+}
+
+# $1 = release dir. Created once from the release's own file, so later
+# upstream defaults stay visible; the file is never rewritten, because the
+# login salt cannot change without invalidating every account.
+ensure_application_config() {
+  _ensure_ac_dest="$DATA_DIR/customize/application_config.js"
+  [ -f "$_ensure_ac_dest" ] && return 0
+  _ensure_ac_src="$1/app/customize.dist/application_config.js"
+  [ -f "$_ensure_ac_src" ] || fail "$_ensure_ac_src not found"
+  _ensure_ac_salt="$(random_hex)"
+  awk -v salt="$_ensure_ac_salt" '/^[[:space:]]*return AppConfig;/ { print "    AppConfig.loginSalt = \"" salt "\";"; print "    AppConfig.disableAnonymousPadCreation = true;"; print "    AppConfig.registeredOnlyTypes = AppConfig.availablePadTypes;" } { print }' \
+    "$_ensure_ac_src" >"$_ensure_ac_dest.tmp.$$"
+  grep -q 'AppConfig.loginSalt' "$_ensure_ac_dest.tmp.$$" || {
+    rm -f "$_ensure_ac_dest.tmp.$$"
+    fail "$_ensure_ac_src has no 'return AppConfig;' to extend"
+  }
+  chmod 0644 "$_ensure_ac_dest.tmp.$$"
+  chown "$CRYPTPAD_USER:$CRYPTPAD_USER" "$_ensure_ac_dest.tmp.$$"
+  mv -f "$_ensure_ac_dest.tmp.$$" "$_ensure_ac_dest"
+  log "Created application_config.js"
+}
+
+# Fetches the app client's secret. Stdout only; never logged.
+client_secret() {
+  _client_secret_id="$(jq -r '.list[0].client_id // empty' "$CONFIG_DIR/sso.base.json")"
+  [ -n "$_client_secret_id" ] || fail "sso.base.json has no list[0].client_id"
+  _client_secret_out="$(aws cognito-idp describe-user-pool-client \
+    --user-pool-id "$USER_POOL_ID" --client-id "$_client_secret_id" \
+    --query UserPoolClient.ClientSecret --output text --region "$REGION")" ||
+    fail "could not describe the user pool client"
+  case "$_client_secret_out" in
+  "" | None | null) fail "the user pool client has no secret" ;;
+  esac
+  printf '%s' "$_client_secret_out"
+}
+
+# Writes sso.js (base config plus the client secret) atomically, root:cryptpad
+# 0640, and flags SSO_CHANGED when the content differs. The secret reaches jq
+# on stdin, so it is in no argument list.
+render_sso() {
+  _render_sso_secret="$(client_secret)"
+  _render_sso_tmp="$SSO_FILE.tmp.$$"
+  _render_sso_json="$(printf '%s' "$_render_sso_secret" |
+    jq --rawfile secret /dev/stdin '.list[0].client_secret = $secret' "$CONFIG_DIR/sso.base.json")" || {
+    rm -f "$_render_sso_tmp"
+    fail "could not render sso.js"
+  }
+  (umask 077 && printf 'module.exports = %s;\n' "$_render_sso_json" >"$_render_sso_tmp")
+  chmod 0640 "$_render_sso_tmp"
+  chown "root:$CRYPTPAD_USER" "$_render_sso_tmp"
+  if [ -f "$SSO_FILE" ] && cmp -s "$_render_sso_tmp" "$SSO_FILE"; then
+    rm -f "$_render_sso_tmp"
+    return 0
+  fi
+  mv -f "$_render_sso_tmp" "$SSO_FILE"
+  SSO_CHANGED=1
+  log "Rendered sso.js"
+}
+
+# ---- service ----
+
+apply_service_state() {
+  if [ "$RELEASE_CHANGED" -eq 1 ] || [ "$SSO_CHANGED" -eq 1 ]; then
+    log "Changes applied; restarting $SERVICE."
+    systemctl enable "$SERVICE"
+    systemctl restart "$SERVICE"
+  elif ! systemctl is-active --quiet "$SERVICE"; then
+    log "$SERVICE not running; starting it."
+    systemctl enable "$SERVICE"
+    systemctl start "$SERVICE"
+  else
+    log "No changes; $SERVICE already running."
+  fi
+}
+
+record_release() {
+  printf '%s\n' "$1" >"$DATA_DIR/.release.tmp.$$"
+  mv -f "$DATA_DIR/.release.tmp.$$" "$DATA_DIR/.release"
+}
+
+# $1 = pointer JSON.
+converge_release() {
+  _converge_sha="$(printf '%s' "$1" | jq -r '.sha256')"
+  _converge_key="$(printf '%s' "$1" | jq -r '.artifact_key')"
+  _converge_dir="$OPT_DIR/$_converge_sha"
+  _converge_prev=""
+  [ -L "$CURRENT_LINK" ] && _converge_prev="$(readlink "$CURRENT_LINK")"
+  _converge_recorded=""
+  [ -f "$DATA_DIR/.release" ] && _converge_recorded="$(cat "$DATA_DIR/.release")"
+
+  mkdir -p "$OPT_DIR"
+  rm -rf "$OPT_DIR"/.incoming-*
+  if [ ! -d "$_converge_dir" ]; then
+    install_release "$_converge_key" "$_converge_sha" "$_converge_dir"
+  fi
+  link_data "$_converge_dir"
+  ensure_application_config "$_converge_dir"
+  render_sso
+
+  if [ "$_converge_prev" != "$_converge_dir" ]; then
+    activate_release "$_converge_dir"
+    log "Release $_converge_sha is now current."
+    RELEASE_CHANGED=1
+    prune_releases "$_converge_dir" "$_converge_prev"
+  elif [ "$_converge_recorded" != "$_converge_sha" ]; then
+    RELEASE_CHANGED=1
+  fi
+  # A drained instance is about to be reclaimed: a restart would reopen the
+  # data volume the Spot drain just quiesced.
+  if [ -e "$DRAIN_MARKER" ]; then
+    log "Spot drain in progress; leaving $SERVICE alone."
+    return 0
+  fi
+  apply_service_state
+  record_release "$_converge_sha"
+}
+
+main() {
+  trap 'rm -rf "$OPT_DIR"/.incoming-*' EXIT
+  load_env
+  ensure_jq
+  _main_pointer="$(fetch_pointer)"
+  converge_release "$_main_pointer"
+}
+
+# Exclusive, non-blocking lock: an overlapping invocation skips rather than
+# queues behind an in-flight run. CRYPTPAD_CONVERGE_SOURCE_ONLY lets tests load
+# the functions without running a tick.
+if [ "${CRYPTPAD_CONVERGE_SOURCE_ONLY:-0}" != 1 ]; then
+  (
+    flock -n 9 || {
+      log "another run is already in progress; exiting"
+      exit 0
+    }
+    main "$@"
+  ) 9>"$LOCK_FILE"
+fi

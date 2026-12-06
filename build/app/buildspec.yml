@@ -1,0 +1,102 @@
+version: 0.2
+
+# Builds one CryptPad bundle (Node runtime + app with the SSO plugin) for
+# arm64 and publishes it to S3. modules/app-delivery inlines this file into the
+# CodeBuild project. The instance never builds: it only downloads and extracts
+# the tarball, so nothing here needs outbound access from the instance.
+#
+# Required env, set by the CodeBuild project: BUCKET, ARTIFACT_PREFIX.
+# CODEBUILD_SRC_DIR is supplied by CodeBuild itself.
+
+phases:
+  pre_build:
+    commands:
+      - |
+        set -eu
+
+        DESIRED_JSON="$CODEBUILD_SRC_DIR/desired.json"
+        [ -f "$DESIRED_JSON" ] || { echo "desired.json not found in source artifact" >&2; exit 1; }
+
+        for FIELD in cryptpad_version sso_plugin_version node_version; do
+          VALUE=$(jq -r --arg f "$FIELD" '.[$f]' "$DESIRED_JSON")
+          [ -n "$VALUE" ] && [ "$VALUE" != "null" ] ||
+            { echo "desired.json: $FIELD is required" >&2; exit 1; }
+        done
+
+        # Hand values to the build phase through a plain env file rather than
+        # relying on cross-phase shell state.
+        {
+          echo "CRYPTPAD_VERSION=$(jq -r '.cryptpad_version' "$DESIRED_JSON")"
+          echo "SSO_PLUGIN_VERSION=$(jq -r '.sso_plugin_version' "$DESIRED_JSON")"
+          echo "NODE_VERSION=$(jq -r '.node_version' "$DESIRED_JSON")"
+        } >/tmp/cryptpad-build.env
+  build:
+    commands:
+      - |
+        set -eu
+        # shellcheck disable=SC1091
+        . /tmp/cryptpad-build.env
+
+        NODE_FILE="node-v${NODE_VERSION}-linux-arm64.tar.xz"
+        WORKDIR=$(mktemp -d)
+        mkdir -p "$WORKDIR/bundle/node"
+        cd "$WORKDIR"
+
+        # 1. Node runtime. sha256sum -c is a supply-chain gate: a mismatch
+        # means a corrupted download or a tampered mirror, and the build must
+        # not ship it.
+        curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/${NODE_FILE}"
+        curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"
+        grep "${NODE_FILE}\$" SHASUMS256.txt >node.sha256
+        [ -s node.sha256 ] || { echo "no checksum entry for ${NODE_FILE}" >&2; exit 1; }
+        sha256sum -c node.sha256
+        tar -xJf "$NODE_FILE" -C bundle/node --strip-components=1
+
+        # The downloaded node goes first on PATH so npm and node-gyp compile
+        # native modules against the ABI of the runtime the bundle ships.
+        PATH="$WORKDIR/bundle/node/bin:$PATH"
+        export PATH
+
+        # 2. App. The release tag is pinned; install-office.sh is deliberately
+        # not run.
+        git -c advice.detachedHead=false clone --quiet --depth 1 \
+          --branch "$CRYPTPAD_VERSION" https://github.com/cryptpad/cryptpad.git bundle/app
+        CRYPTPAD_COMMIT=$(git -C bundle/app rev-parse HEAD)
+        (cd bundle/app && npm ci --no-audit --no-fund && npm run install:components)
+
+        # 3. SSO plugin, a checkout inside the app's plugin directory.
+        git -c advice.detachedHead=false clone --quiet --depth 1 \
+          --branch "$SSO_PLUGIN_VERSION" https://github.com/cryptpad/sso.git bundle/app/lib/plugins/sso
+        SSO_COMMIT=$(git -C bundle/app/lib/plugins/sso rev-parse HEAD)
+        (cd bundle/app/lib/plugins/sso && npm ci --no-audit --no-fund)
+
+        for COMMIT in "$CRYPTPAD_COMMIT" "$SSO_COMMIT"; do
+          [ -n "$COMMIT" ] || { echo "could not resolve a commit sha" >&2; exit 1; }
+        done
+        find bundle -name .git -type d -prune -exec rm -rf {} +
+
+        # 4. Package.
+        tar -czf cryptpad-bundle.tar.gz -C bundle node app
+        SHA=$(sha256sum cryptpad-bundle.tar.gz | cut -d' ' -f1)
+        [ -n "$SHA" ] || { echo "empty bundle checksum" >&2; exit 1; }
+
+        # 5. Publish the bundle.
+        aws s3 cp cryptpad-bundle.tar.gz "s3://$BUCKET/$ARTIFACT_PREFIX/cryptpad-$SHA.tar.gz"
+
+        # 6. LAST: the atomic pointer. The instance's converge timer only
+        # reads current.json, so nothing before this line is visible to it: a
+        # build that fails partway leaves the previous release live.
+        jq -n \
+          --arg artifact_key "$ARTIFACT_PREFIX/cryptpad-$SHA.tar.gz" \
+          --arg sha256 "$SHA" \
+          --arg cryptpad_version "$CRYPTPAD_VERSION" \
+          --arg cryptpad_commit "$CRYPTPAD_COMMIT" \
+          --arg sso_plugin_version "$SSO_PLUGIN_VERSION" \
+          --arg sso_commit "$SSO_COMMIT" \
+          --arg node_version "$NODE_VERSION" \
+          --arg built_at "$(date -u +%FT%TZ)" \
+          '{artifact_key: $artifact_key, sha256: $sha256, cryptpad_version: $cryptpad_version, cryptpad_commit: $cryptpad_commit, sso_plugin_version: $sso_plugin_version, sso_commit: $sso_commit, node_version: $node_version, built_at: $built_at}' \
+          >current.json
+        jq -e 'all(.[]; type == "string" and length > 0)' current.json >/dev/null ||
+          { echo "current.json has an empty field" >&2; exit 1; }
+        aws s3 cp current.json "s3://$BUCKET/$ARTIFACT_PREFIX/current.json"
