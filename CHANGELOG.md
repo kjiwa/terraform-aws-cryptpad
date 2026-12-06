@@ -2,6 +2,16 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.1.2] - 2026-12-06
+
+### Changed
+
+- The edge waits for the Auto Scaling group through the group's id instead of a module-wide dependency, so an ordinary plan no longer shows spurious in-place updates of the repoint Lambda and its role. `asg_name` is a new edge input, and the instance is found by its group rather than its `Project` tag.
+
+### Added
+
+- README: a measured cost table and the first-administrator procedure.
+
 ## [0.1.1] - 2026-12-06
 
 ### Fixed

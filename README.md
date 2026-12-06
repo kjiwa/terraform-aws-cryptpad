@@ -47,9 +47,23 @@ The certificate and the distribution each wait on DNS records that exist only af
 2. Apply everything. The edge waits for the Auto Scaling group to launch an instance, because CloudFront rejects a VPC origin with no real target. S3 may not have started delivering event notifications when the first build source is written, so if `aws codebuild list-builds-for-project --project-name <build_project_name>` is empty, start one with `aws codebuild start-build`. The instance installs the release at its next converge tick, within five minutes of the build finishing.
 3. Publish the two host CNAMEs from `dns_records`.
 
+## Cost
+
+Measured and priced for ca-central-1 on 2026-12-06, one `t4g.small`, 10 GiB data volume, backups local:
+
+| Item | Per month |
+|---|---|
+| Spot `t4g.small`, $0.0068 per hour (On-Demand is $0.0184, and `spot_enabled = false` costs about $13) | $4.96 |
+| Root volume, 8 GiB gp3 at $0.088 per GiB | $0.70 |
+| Data volume, 10 GiB gp3 | $0.88 |
+| Backup snapshots, incremental, about $0.05 per GiB stored | under $0.50 |
+| CloudFront, CodeBuild, Lambda, EventBridge, S3, SSM | inside free tiers at this scale |
+
+About $6.60 a month, with a public IPv4 address avoided ($3.65) and no NAT gateway, load balancer or WAF. Egress to the internet is billed at the standard rate beyond the free allowance. The measured bill replaces this table after a full billing month.
+
 ## Operations
 
-- The first administrator is created from an install token the server writes at first start, or by adding a signing key to `adminKeys`. The account that opens `/install/` is a classic username and password account, because enforcement of single sign-on is a client-side UI feature.
+- The first administrator: while no administrator exists the server writes an install token to `decrees/decree.ndjson` on the data volume, as an `ADD_INSTALL_TOKEN` entry. The install page is `https://<hosts.main>/install/#<token>` (the URL form is read from CryptPad's source, not tested). That page creates a classic username and password account, because enforcement of single sign-on is a client-side UI feature. Alternatively add a signing key, shown in Settings after a first sign-in, to `adminKeys` in `config.js`.
 - A new release is a change to `cryptpad_version`, `sso_plugin_version` or `node_version`: the apply writes the build source and the instance installs the result.
 - Restoring: set `data_volume_snapshot_id` to a recovery point's snapshot and replace the volume.
 - Break-glass: open an EC2 Instance Connect Endpoint tunnel to the instance.

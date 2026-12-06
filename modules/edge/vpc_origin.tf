@@ -2,8 +2,9 @@
 # the first apply. The repoint Lambda owns the target afterwards, so nothing
 # here may be read back into the distribution.
 data "aws_instances" "this" {
-  instance_tags = {
-    Project = var.name
+  filter {
+    name   = "tag:aws:autoscaling:groupName"
+    values = [var.asg_name]
   }
 
   instance_state_names = ["running"]
@@ -32,7 +33,7 @@ resource "aws_cloudfront_vpc_origin" "this" {
   lifecycle {
     precondition {
       condition     = local.instance_id != null
-      error_message = "No running instance carries the Project tag ${var.name}, and CloudFront rejects a VPC origin without a real target. Wait for the Auto Scaling group to launch one and apply again."
+      error_message = "Auto Scaling group ${var.asg_name} has no running instance, and CloudFront rejects a VPC origin without a real target. Wait for the Auto Scaling group to launch one and apply again."
     }
 
     # The repoint Lambda owns the target ARN after creation (lambda/repoint.py).
