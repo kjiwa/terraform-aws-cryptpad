@@ -6,7 +6,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Changed
 
-- Breaking: `instance_types` is replaced by `memory_mib = { min, max }`, default `{ min = 1024, max = 8192 }`, each a power of two. The Auto Scaling group no longer lists types: it selects the cheapest arm64 Graviton type with at least the current memory floor and at most `max`, which spans `t4g.micro` through `t4g.large` by default. The first apply after upgrading changes the group's requirements and replaces the instance. Callers that set `instance_types` must remove it; a former 2 GiB floor is `memory_mib = { min = 2048, max = 4096 }`.
+- Breaking: `instance_types` is replaced by `memory_mib = { min, max }`, default `{ min = 1024, max = 8192 }`, each a power of two. The Auto Scaling group no longer lists types: it selects the cheapest arm64 Graviton type with at least the current memory floor and at most `max`, which spans `t4g.micro` through `t4g.large` by default. The first apply after upgrading changes the group's requirements and replaces the instance. Callers that set `instance_types` must remove it; a former 2 GiB floor is `memory_mib = { min = 2048, max = 4096 }`. An existing group keeps its current floor, because Terraform leaves the floor to the watchdog; see the README's sizing section to start lower.
 - `cryptpad.service` caps memory at 80% of the instance instead of a fixed 1700M, because the instance now resizes.
 - The delivery bucket also carries keel v0.7.0's `memory-fit-check.sh`, vendored beside the rightsize check; `scripts/check-keel-drift.sh` compares each vendored file with the tag it names.
 

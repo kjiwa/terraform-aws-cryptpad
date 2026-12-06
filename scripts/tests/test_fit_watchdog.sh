@@ -174,7 +174,30 @@ test_failing_aws_read_stays_and_fails() {
 test_failing_update_does_not_drain() {
   reset_state
   assert_eq "exit status" "exit=1" "$(run_script "$FULL_ENV" 'up 2048' AWS_FAIL=update-auto-scaling-group)"
-  assert_eq "no publish, drain or terminate" "0" "$(grep -c 'sns\|systemctl\|terminate' "$CALLS")"
+  assert_eq "no drain or terminate" "0" "$(grep -c 'systemctl\|terminate' "$CALLS")"
+  assert_eq "the refusal is announced" "1" "$(grep -c 'sns publish.*could not resize' "$CALLS")"
+  assert_eq "second tick fails again" "exit=1" "$(run_script "$FULL_ENV" 'up 2048' AWS_FAIL=update-auto-scaling-group)"
+  assert_eq "the refusal is announced once" "0" "$(grep -c 'sns publish' "$CALLS")"
+}
+
+test_failing_terminate_restarts_cryptpad() {
+  reset_state
+  assert_eq "exit status" "exit=1" "$(run_script "$FULL_ENV" 'up 2048' AWS_FAIL=terminate-instances)"
+  assert_eq "cryptpad is stopped, then started again" "systemctl stop cryptpad
+systemctl start cryptpad" "$(grep '^systemctl' "$CALLS")"
+}
+
+test_down_restarts_the_quiet_window_and_up_keeps_it() {
+  reset_state
+  mkdir -p "$WORK/state"
+  : >"$WORK/state/samples"
+  : >"$WORK/state/daily"
+  run_script "$FULL_ENV" 'down 512' >/dev/null
+  assert_eq "down drops the daily history" "no" "$([ -e "$WORK/state/daily" ] && echo yes || echo no)"
+  mkdir -p "$WORK/state"
+  : >"$WORK/state/daily"
+  run_script "$FULL_ENV" 'up 2048' >/dev/null
+  assert_eq "up keeps the daily history" "yes" "$([ -e "$WORK/state/daily" ] && echo yes || echo no)"
 }
 
 test_failing_publish_still_replaces() {
@@ -217,6 +240,8 @@ main() {
   test_at_max_retries_when_publish_fails
   test_failing_aws_read_stays_and_fails
   test_failing_update_does_not_drain
+  test_failing_terminate_restarts_cryptpad
+  test_down_restarts_the_quiet_window_and_up_keeps_it
   test_failing_publish_still_replaces
   test_failing_check_stays_and_fails
   test_unknown_verdict_stays

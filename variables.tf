@@ -66,7 +66,7 @@ variable "memory_mib" {
   }
 
   validation {
-    condition     = alltrue([for bound in [var.memory_mib.min, var.memory_mib.max] : bound >= 512 && bound == floor(bound) && floor(log(bound, 2)) == log(bound, 2)])
+    condition     = alltrue([for bound in [var.memory_mib.min, var.memory_mib.max] : contains([for k in range(9, 21) : pow(2, k)], bound)])
     error_message = "memory_mib.min and memory_mib.max must each be a power of two of at least 512, because the fit watchdog doubles and halves the floor."
   }
 

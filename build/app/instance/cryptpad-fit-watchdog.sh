@@ -23,6 +23,7 @@ readonly MEMINFO_FILE="${MEMINFO_FILE:-/proc/meminfo}"
 readonly UPTIME_FILE="${UPTIME_FILE:-/proc/uptime}"
 readonly DRY_RUN="${CRYPTPAD_FIT_DRY_RUN:-0}"
 readonly AT_MAX_MARKER="$STATE_DIR/at-max-notified"
+readonly RESIZE_FAILED_MARKER="$STATE_DIR/resize-failed-notified"
 
 AWS_USE_DUALSTACK_ENDPOINT=true
 export AWS_USE_DUALSTACK_ENDPOINT
@@ -100,7 +101,7 @@ notify() {
 drain() {
   log "Stopping cryptpad before replacement..."
   act systemctl stop cryptpad || log "systemctl stop failed; syncing anyway"
-  act sync
+  act sync || log "sync failed; terminating anyway"
 }
 
 replace_instance() {
@@ -109,8 +110,22 @@ replace_instance() {
   drain
   act aws ec2 terminate-instances \
     --instance-ids "$_replace_instance_instance_id" \
-    --region "$REGION"
+    --region "$REGION" || {
+    log "terminate failed; restarting cryptpad."
+    act systemctl start cryptpad
+    return 1
+  }
   log "Terminated; the ASG relaunches on the cheapest type that meets the new floor."
+}
+
+# $1 = floor the update was refused for. Tells the topic once per episode, so
+# a denied update cannot pass unseen while CryptPad is under pressure.
+announce_resize_failed() {
+  [ -e "$RESIZE_FAILED_MARKER" ] && return 0
+  notify "CryptPad fit watchdog could not resize" \
+    "The fit watchdog tried to move the memory floor of $ASG_NAME to $1 MiB and the update was refused. Check the instance role's autoscaling permissions." ||
+    return 0
+  act touch "$RESIZE_FAILED_MARKER"
 }
 
 # $1 = verdict (up or down), $2 = new floor, $3 = policy JSON, $4 = old floor.
@@ -120,13 +135,20 @@ resize() {
     return 1
   }
   act aws autoscaling update-auto-scaling-group --region "$REGION" \
-    --auto-scaling-group-name "$ASG_NAME" --mixed-instances-policy "$_resize_policy"
+    --auto-scaling-group-name "$ASG_NAME" --mixed-instances-policy "$_resize_policy" || {
+    log "update-auto-scaling-group failed; staying."
+    announce_resize_failed "$2"
+    return 1
+  }
+  act rm -f "$RESIZE_FAILED_MARKER"
   # Failing to tell the topic must not strand a floor that is already moved.
   notify "CryptPad memory floor $1: $4 to $2 MiB" \
     "The fit watchdog moved the memory floor of $ASG_NAME from $4 to $2 MiB ($1) and is replacing the instance." ||
     log "sns publish failed; replacing anyway."
-  # A move that leaves the instance's RAM unchanged would otherwise repeat.
+  # A move that leaves the instance's RAM unchanged would otherwise repeat; a
+  # shrink must also earn a fresh quiet window.
   act rm -f "$STATE_DIR/samples"
+  [ "$1" != down ] || act rm -f "$STATE_DIR/daily"
   replace_instance
 }
 
