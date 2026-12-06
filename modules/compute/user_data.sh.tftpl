@@ -14,6 +14,9 @@ readonly USER_POOL_ID="${user_pool_id}"
 readonly APP_PORT="${app_port}"
 readonly RIGHTSIZE_SCHEDULE="${rightsize_schedule}"
 readonly RIGHTSIZE_MIN_UPTIME_HOURS="${rightsize_min_uptime_hours}"
+readonly MEMORY_MIB_MIN="${memory_mib_min}"
+readonly MEMORY_MIB_MAX="${memory_mib_max}"
+readonly ALARM_TOPIC_ARN="${alarm_topic_arn}"
 
 readonly CONFIG_PREFIX="config"
 # Changes whenever a delivered config or instance file does, so the launch
@@ -137,7 +140,7 @@ setup_swap() {
   swapon -a || true
 }
 
-# converge needs jq on its first run; a failure is logged and swallowed
+# converge and the fit watchdog need jq on their first run; a failure is logged and swallowed
 # because converge's own retry fails its tick visibly.
 install_jq() {
   command -v jq >/dev/null 2>&1 && return 0
@@ -200,6 +203,7 @@ install_instance_files() {
   systemctl enable --now \
     cryptpad-spot-drain.service \
     cryptpad-rightsize-watchdog.timer \
+    cryptpad-fit-watchdog.timer \
     cryptpad-health-watchdog.timer
 }
 
@@ -250,6 +254,9 @@ DATA_DIR=$DATA_DIR
 APP_PORT=$APP_PORT
 EBS_VOLUME_ID=$EBS_VOLUME_ID
 RIGHTSIZE_MIN_UPTIME_HOURS=$RIGHTSIZE_MIN_UPTIME_HOURS
+MEMORY_MIB_MIN=$MEMORY_MIB_MIN
+MEMORY_MIB_MAX=$MEMORY_MIB_MAX
+ALARM_TOPIC_ARN=$ALARM_TOPIC_ARN
 AWS_USE_DUALSTACK_ENDPOINT=true
 ENV
   mv "$INSTANCE_ENV.tmp" "$INSTANCE_ENV"

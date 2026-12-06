@@ -35,6 +35,9 @@ resource "aws_launch_template" "this" {
     app_port                   = var.app_port
     rightsize_schedule         = var.rightsize_schedule
     rightsize_min_uptime_hours = var.rightsize_min_uptime_hours
+    memory_mib_min             = var.memory_mib.min
+    memory_mib_max             = var.memory_mib.max
+    alarm_topic_arn            = var.alarm_topic_arn
   }))
 
   metadata_options {

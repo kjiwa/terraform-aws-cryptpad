@@ -26,14 +26,14 @@ resource "aws_autoscaling_group" "this" {
         }
         instance_requirements {
           memory_mib {
-            min = local.memory_mib_min
+            min = var.memory_mib.min
+            max = var.memory_mib.max
           }
           vcpu_count {
             min = local.vcpu_min
           }
-          cpu_manufacturers      = ["amazon-web-services"]
-          allowed_instance_types = var.instance_types
-          burstable_performance  = "included"
+          cpu_manufacturers     = ["amazon-web-services"]
+          burstable_performance = "required"
         }
       }
     }
@@ -57,6 +57,13 @@ resource "aws_autoscaling_group" "this" {
     key                 = "Project"
     value               = var.name
     propagate_at_launch = true
+  }
+
+  # The fit watchdog on the instance moves the memory floor between the
+  # memory_mib bounds and writes it with UpdateAutoScalingGroup; Terraform sets
+  # only the starting value.
+  lifecycle {
+    ignore_changes = [mixed_instances_policy[0].launch_template[0].override[0].instance_requirements[0].memory_mib[0].min]
   }
 
   instance_refresh {

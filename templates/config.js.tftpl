@@ -3,7 +3,7 @@
 // defined values. Paths are absolute so the working directory does not matter.
 module.exports = {
     enforceMFA: ${enforce_mfa},
-    adminKeys: [],
+    adminKeys: ${jsonencode(admin_keys)},
 
     filePath: ${jsonencode("${data_dir}/datastore")},
     archivePath: ${jsonencode("${data_dir}/archive")},

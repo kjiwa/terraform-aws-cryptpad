@@ -13,7 +13,7 @@ mock_provider "aws" {
 variables {
   name                       = "cryptpad"
   region                     = "us-east-1"
-  instance_types             = ["t4g.small", "t4g.medium"]
+  memory_mib                 = { min = 1024, max = 8192 }
   subnet_id                  = "subnet-0123456789abcdef0"
   app_sg_id                  = "sg-0123456789abcdef0"
   app_port                   = 3000
@@ -25,6 +25,7 @@ variables {
   user_pool_id               = "us-east-1_AbCdEf123"
   rightsize_schedule         = "daily"
   rightsize_min_uptime_hours = 24
+  alarm_topic_arn            = "arn:aws:sns:us-east-1:123456789012:cryptpad-alarms"
 }
 
 run "one_arm64_template_enforcing_imdsv2" {
@@ -69,16 +70,26 @@ run "group_holds_exactly_one_instance" {
   }
 }
 
-run "instance_types_reach_the_group_requirements" {
+run "memory_bounds_reach_the_group_requirements" {
   command = plan
 
   assert {
     condition = (
-      aws_autoscaling_group.this.mixed_instances_policy[0].launch_template[0].override[0].instance_requirements[0].allowed_instance_types == toset(var.instance_types)
-      && aws_autoscaling_group.this.mixed_instances_policy[0].launch_template[0].override[0].instance_requirements[0].cpu_manufacturers == toset(["amazon-web-services"])
-      && aws_autoscaling_group.this.mixed_instances_policy[0].launch_template[0].override[0].instance_requirements[0].memory_mib[0].min == 2048
+      aws_autoscaling_group.this.mixed_instances_policy[0].launch_template[0].override[0].instance_requirements[0].memory_mib[0].min == 1024
+      && aws_autoscaling_group.this.mixed_instances_policy[0].launch_template[0].override[0].instance_requirements[0].memory_mib[0].max == 8192
     )
-    error_message = "allowed_instance_types must equal the input, Graviton only, 2048 MiB floor."
+    error_message = "The override's memory_mib must start at the input's min and end at its max."
+  }
+  assert {
+    condition = (
+      aws_autoscaling_group.this.mixed_instances_policy[0].launch_template[0].override[0].instance_requirements[0].cpu_manufacturers == toset(["amazon-web-services"])
+      && aws_autoscaling_group.this.mixed_instances_policy[0].launch_template[0].override[0].instance_requirements[0].burstable_performance == "required"
+    )
+    error_message = "The override must stay on Graviton burstable types."
+  }
+  assert {
+    condition     = aws_autoscaling_group.this.mixed_instances_policy[0].launch_template[0].override[0].instance_requirements[0].allowed_instance_types == null
+    error_message = "The group must not carry a type list; the memory bounds select the types."
   }
 }
 
@@ -210,6 +221,27 @@ run "instance_may_call_every_api_the_rightsize_check_makes" {
   }
 }
 
+run "fit_watchdog_grants_are_scoped_to_the_group_and_topic" {
+  command = plan
+
+  assert {
+    condition = anytrue([
+      for s in data.aws_iam_policy_document.instance.statement :
+      s.actions == toset(["autoscaling:UpdateAutoScalingGroup"]) && s.effect == "Allow"
+      && s.resources == toset(["arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:*:autoScalingGroupName/cryptpad"])
+    ])
+    error_message = "UpdateAutoScalingGroup must name this group only."
+  }
+  assert {
+    condition = anytrue([
+      for s in data.aws_iam_policy_document.instance.statement :
+      s.actions == toset(["sns:Publish"]) && s.effect == "Allow"
+      && s.resources == toset(["arn:aws:sns:us-east-1:123456789012:cryptpad-alarms"])
+    ])
+    error_message = "sns:Publish must name the alarms topic only."
+  }
+}
+
 run "no_kms_statements_without_a_cmk" {
   command = plan
 
@@ -239,12 +271,17 @@ run "user_data_writes_instance_env" {
   command = plan
 
   assert {
-    condition = alltrue([
+    condition = (alltrue([
       for line in [
         "REGION=$REGION", "BUCKET=$CONFIG_BUCKET", "ASG_NAME=$ASG_NAME", "USER_POOL_ID=$USER_POOL_ID",
         "DATA_DIR=$DATA_DIR", "APP_PORT=$APP_PORT", "RIGHTSIZE_MIN_UPTIME_HOURS=$RIGHTSIZE_MIN_UPTIME_HOURS",
+        "MEMORY_MIB_MIN=$MEMORY_MIB_MIN", "MEMORY_MIB_MAX=$MEMORY_MIB_MAX", "ALARM_TOPIC_ARN=$ALARM_TOPIC_ARN",
       ] : strcontains(base64decode(aws_launch_template.this["arm64"].user_data), line)
-    ]) && strcontains(base64decode(aws_launch_template.this["arm64"].user_data), "readonly ASG_NAME=\"cryptpad\"")
+      ])
+      && strcontains(base64decode(aws_launch_template.this["arm64"].user_data), "readonly ASG_NAME=\"cryptpad\"")
+      && strcontains(base64decode(aws_launch_template.this["arm64"].user_data), "readonly MEMORY_MIB_MAX=\"8192\"")
+      && strcontains(base64decode(aws_launch_template.this["arm64"].user_data), "cryptpad-fit-watchdog.timer")
+    )
     error_message = "user_data must write the instance.env keys the on-instance scripts read."
   }
 }

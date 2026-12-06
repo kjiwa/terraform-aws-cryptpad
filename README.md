@@ -47,23 +47,36 @@ The certificate and the distribution each wait on DNS records that exist only af
 2. Apply everything. The edge waits for the Auto Scaling group to launch an instance, because CloudFront rejects a VPC origin with no real target. S3 may not have started delivering event notifications when the first build source is written, so if `aws codebuild list-builds-for-project --project-name <build_project_name>` is empty, start one with `aws codebuild start-build`. The instance installs the release at its next converge tick, within five minutes of the build finishing.
 3. Publish the two host CNAMEs from `dns_records`.
 
+## Sizing
+
+`memory_mib` bounds the instance's memory, not its type. The group launches the cheapest arm64 Graviton type that has at least the current floor of memory and at most `memory_mib.max`, and it starts at `memory_mib.min`. The default `{ min = 1024, max = 8192 }` spans `t4g.micro` through `t4g.large`.
+
+The fit watchdog on the instance runs every five minutes and moves the floor within the bounds, replacing the instance each time through the same drain as the other watchdogs:
+
+- Up, promptly: the CryptPad cgroup logged an out-of-memory kill, memory pressure stayed high, or use stayed above 85% of RAM. The floor doubles, capped at `memory_mib.max`.
+- Down, after 14 quiet days: every daily maximum stayed under 25% of RAM, so half the RAM would stay under half used, with no pressure and no kill. The floor halves, never below `memory_mib.min`, and only once the instance is older than `rightsize_min_uptime_hours`.
+- At the maximum: when the floor is already `memory_mib.max` and more is needed, one email names `memory_mib.max` as the setting to raise.
+
+Every move and every at-maximum notice goes to the alarms topic. The history lives on the data volume (`/var/lib/cryptpad/.fit`), so a replacement keeps it, and a resize starts a fresh window. Terraform sets only the starting floor and ignores later changes to it, so raising `memory_mib.min` does not move a running group. Setting `CRYPTPAD_FIT_DRY_RUN=1` in the watchdog's environment makes it log what it would do and change nothing.
+
+Auto Scaling on memory would add instances, which one CryptPad node cannot use, and EC2 has no in-place resize; the floor is the lever left.
+
 ## Cost
 
-Measured and priced for ca-central-1 on 2026-12-06, one `t4g.small`, 10 GiB data volume, backups local:
+Spot prices read for ca-central-1 on 2026-12-06 in the volume's zone, 10 GiB data volume, backups local. The instance is one of these, chosen by the watchdog:
 
-| Item | Per month |
-|---|---|
-| Spot `t4g.small`, $0.0068 per hour (On-Demand is $0.0184, and `spot_enabled = false` costs about $13) | $4.96 |
-| Root volume, 8 GiB gp3 at $0.088 per GiB | $0.70 |
-| Data volume, 10 GiB gp3 | $0.88 |
-| Backup snapshots, incremental, about $0.05 per GiB stored | under $0.50 |
-| CloudFront, CodeBuild, Lambda, EventBridge, S3, SSM | inside free tiers at this scale |
+| Size | Spot per hour | Instance per month | Total per month |
+|---|---|---|---|
+| `t4g.micro`, 1 GiB | $0.0027 | $1.97 | about $3.60 |
+| `t4g.small`, 2 GiB | $0.0068 | $4.96 | about $6.60 |
+| `t4g.medium`, 4 GiB | $0.0139 | $10.15 | about $11.80 |
+| `t4g.large`, 8 GiB | $0.0320 | $23.36 | about $25.00 |
 
-About $6.60 a month, with a public IPv4 address avoided ($3.65) and no NAT gateway, load balancer or WAF. Egress to the internet is billed at the standard rate beyond the free allowance. The measured bill replaces this table after a full billing month.
+Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70, data volume (10 GiB gp3) $0.88, backup snapshots (incremental, about $0.05 per GiB stored) under $0.10 at this scale. CloudFront, CodeBuild, Lambda, EventBridge, S3, SSM and the watchdog's calls stay inside free tiers. `spot_enabled = false` pays On-Demand, which is $0.0184 per hour for `t4g.small` (about $13 a month) and roughly three times Spot at every size. A public IPv4 address ($3.65) is avoided, and there is no NAT gateway, load balancer or WAF. Egress to the internet is billed at the standard rate beyond the free allowance. The measured bill replaces this table after a full billing month.
 
 ## Operations
 
-- The first administrator: while no administrator exists the server writes an install token to `decrees/decree.ndjson` on the data volume, as an `ADD_INSTALL_TOKEN` entry. The install page is `https://<hosts.main>/install/#<token>` (the URL form is read from CryptPad's source, not tested). That page creates a classic username and password account, because enforcement of single sign-on is a client-side UI feature. Alternatively add a signing key, shown in Settings after a first sign-in, to `adminKeys` in `config.js`.
+- The first administrator: while no administrator exists the server writes an install token to `decrees/decree.ndjson` on the data volume, as an `ADD_INSTALL_TOKEN` entry. The install page is `https://<hosts.main>/install/#<token>` (the URL form is read from CryptPad's source, not tested). That page creates a classic username and password account, because enforcement of single sign-on is a client-side UI feature. Alternatively set `admin_keys` to the signing key shown in Settings after a first sign-in, which renders into `adminKeys` in `config.js`.
 - A new release is a change to `cryptpad_version`, `sso_plugin_version` or `node_version`: the apply writes the build source and the instance installs the result.
 - Restoring: set `data_volume_snapshot_id` to a recovery point's snapshot and replace the volume.
 - Break-glass: open an EC2 Instance Connect Endpoint tunnel to the instance.
@@ -93,6 +106,7 @@ About $6.60 a month, with a public IPv4 address avoided ($3.65) and no NAT gatew
 | hosts | Fully qualified hostnames CryptPad serves: the main origin and the sandbox origin it isolates untrusted content on. The sandbox must be a different hostname, and one certificate covers both. | ```object({ main = string sandbox = string })``` | n/a | yes |
 | node\_version | Node.js release the bundle ships, which must satisfy the engines CryptPad declares for cryptpad\_version. | `string` | n/a | yes |
 | oidc | OIDC client CryptPad signs people in with. issuer is the identity provider's issuer URL, client\_id its app client and user\_pool\_id the Cognito pool the instance reads the client secret from at boot, so no secret passes through this module's inputs. | ```object({ provider_name = optional(string, "Single sign-on") issuer = string client_id = string user_pool_id = string })``` | n/a | yes |
+| admin\_keys | Public signing keys of CryptPad administrators, rendered into adminKeys. A key is shown in the user's Settings after a first sign-in. | `list(string)` | `[]` | no |
 | ami\_id | Pins the arm64 AMI by ID, which stops the AMI updater from moving it. Null follows the latest Amazon Linux 2023 image. | `string` | `null` | no |
 | ami\_max\_age\_days | Age in days past which the running instance's AMI makes the AMI updater replace the instance, once a newer one is targeted. The replacement is an outage of several minutes. Ignored with ami\_id. | `number` | `14` | no |
 | backup | Backup of the data volume through one AWS Backup plan: local, cross\_region, cross\_account or disabled. See the keel data-volume module for each mode. | ```object({ mode = optional(string, "local") schedule = optional(string, "cron(0 3 * * ? *)") retention_days = optional(number, 7) remote_retention_days = optional(number, 0) account_id = optional(string) dest_vault_name = optional(string) })``` | `{}` | no |
@@ -101,7 +115,7 @@ About $6.60 a month, with a public IPv4 address avoided ($3.65) and no NAT gatew
 | data\_volume\_size\_gib | Size in GiB of the encrypted EBS volume holding every user's data. It cannot shrink, and growing it is an online operation. | `number` | `10` | no |
 | data\_volume\_snapshot\_id | Snapshot to create the data volume from, for restoring a backup. Null creates an empty volume. | `string` | `null` | no |
 | enforce\_mfa | Ask every user for a TOTP code at login, through CryptPad's mandatory two-factor setting. Whether it applies to sign-ins through the identity provider is unverified, so leave it off unless a test shows it does. | `bool` | `false` | no |
-| instance\_types | arm64 instance types the Auto Scaling group may use, each with at least 2 GiB of memory, which CryptPad's developers recommend. A Spot pool is chosen among them at launch and the rightsize watchdog replaces the instance when a cheaper one appears. | `list(string)` | ```[ "t4g.small", "t4g.medium" ]``` | no |
+| memory\_mib | Bounds in MiB on the instance's memory, each a power of two. The group launches the cheapest arm64 Graviton type with at least the current floor, and the fit watchdog moves the floor between min and max as measured memory use demands, replacing the instance each time. The default spans t4g.micro to t4g.large. | ```object({ min = number max = number })``` | ```{ "max": 8192, "min": 1024 }``` | no |
 | name | Prefix for resource names, and the Project tag value the instance, its IAM conditions and the repoint Lambda key on. | `string` | `"cryptpad"` | no |
 | rightsize\_min\_uptime\_hours | Minimum instance uptime before the rightsize watchdog may force a replacement, which bounds churn. | `number` | `3` | no |
 | rightsize\_schedule | systemd OnCalendar expression for the rightsize watchdog, which replaces the instance when the cheapest eligible Spot pool costs at most 75% of the current type's price. Spot only. | `string` | `"*-*-* 09:00:00 UTC"` | no |
