@@ -34,11 +34,11 @@ resource "aws_vpc_security_group_ingress_rule" "app_ssh_from_eice" {
   referenced_security_group_id = aws_security_group.eice.id
 }
 
-resource "aws_vpc_security_group_egress_rule" "app_all_ipv4" {
+resource "aws_vpc_security_group_egress_rule" "app_s3" {
   security_group_id = aws_security_group.app.id
-  description       = "All egress IPv4, for the S3 gateway endpoint."
+  description       = "Egress to S3 over the gateway endpoint, the only IPv4 path."
   ip_protocol       = "-1"
-  cidr_ipv4         = "0.0.0.0/0"
+  prefix_list_id    = aws_vpc_endpoint.s3.prefix_list_id
 }
 
 resource "aws_vpc_security_group_egress_rule" "app_all_ipv6" {
