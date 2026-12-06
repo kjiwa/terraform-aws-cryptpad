@@ -10,11 +10,8 @@ data "aws_instances" "this" {
 }
 
 locals {
-  # Before the first instance runs, the origin points at an ID that matches
-  # nothing. That is harmless: nothing is served through it until the Lambda
-  # corrects the target.
-  instance_id  = try(data.aws_instances.this.ids[0], "i-000000000000000000")
-  instance_arn = "arn:aws:ec2:${var.region}:${data.aws_caller_identity.current.account_id}:instance/${local.instance_id}"
+  instance_id  = try(data.aws_instances.this.ids[0], null)
+  instance_arn = local.instance_id == null ? null : "arn:aws:ec2:${var.region}:${data.aws_caller_identity.current.account_id}:instance/${local.instance_id}"
 }
 
 # VPC origins carry no hourly charge.
@@ -33,6 +30,11 @@ resource "aws_cloudfront_vpc_origin" "this" {
   }
 
   lifecycle {
+    precondition {
+      condition     = local.instance_id != null
+      error_message = "No running instance carries the Project tag ${var.name}, and CloudFront rejects a VPC origin without a real target. Wait for the Auto Scaling group to launch one and apply again."
+    }
+
     # The repoint Lambda owns the target ARN after creation (lambda/repoint.py).
     ignore_changes = [vpc_origin_endpoint_config[0].arn]
 

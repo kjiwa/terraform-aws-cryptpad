@@ -2,6 +2,17 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.1.1] - 2026-12-06
+
+### Fixed
+
+- The first apply failed: the VPC origin was created with a placeholder instance ID that CloudFront rejects. The edge now waits for the Auto Scaling group and stops with a clear message when no instance runs.
+- The instance could not attach its data volume when the caller's default tags gave the volume a different `Project` tag. The volume is now named by ARN alone, and only the instance side keeps its tag condition.
+
+### Changed
+
+- The README says to start the first build by hand if S3's event notification had not propagated when the build source was written.
+
 ## [0.1.0] - 2026-12-06
 
 ### Added

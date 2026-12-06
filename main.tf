@@ -68,6 +68,10 @@ module "edge" {
   region    = data.aws_region.current.region
   hosts     = var.hosts
   http_port = local.app_port
+
+  # CloudFront rejects a VPC origin that targets no real instance, so on the
+  # first apply the edge waits for the Auto Scaling group to launch one.
+  depends_on = [module.compute]
 }
 
 # Not with ami_id: a pin is the operator's, so nothing may move it.

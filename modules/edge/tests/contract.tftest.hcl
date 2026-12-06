@@ -2,6 +2,9 @@ mock_provider "aws" {
   mock_data "aws_caller_identity" {
     defaults = { account_id = "123456789012" }
   }
+  mock_data "aws_instances" {
+    defaults = { ids = ["i-0123456789abcdef0"] }
+  }
   mock_data "aws_partition" {
     defaults = { partition = "aws" }
   }
@@ -77,4 +80,18 @@ run "the_origin_is_plain_http_on_the_app_port" {
     condition     = aws_cloudfront_vpc_origin.this.vpc_origin_endpoint_config[0].http_port == 3000 && aws_cloudfront_vpc_origin.this.vpc_origin_endpoint_config[0].origin_protocol_policy == "http-only"
     error_message = "CloudFront reaches the instance over HTTP on CryptPad's port."
   }
+}
+
+run "fails_clearly_without_a_running_instance" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  override_data {
+    target = data.aws_instances.this
+    values = { ids = [] }
+  }
+
+  expect_failures = [aws_cloudfront_vpc_origin.this]
 }
