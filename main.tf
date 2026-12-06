@@ -69,9 +69,10 @@ module "edge" {
   hosts     = var.hosts
   http_port = local.app_port
 
-  # CloudFront rejects a VPC origin that targets no real instance, so on the
-  # first apply the edge waits for the Auto Scaling group to launch one.
-  depends_on = [module.compute]
+  # CloudFront rejects a VPC origin that targets no real instance. The group's
+  # id is unknown until it exists, so on the first apply the edge waits for it
+  # to launch one.
+  asg_name = module.compute.asg_name
 }
 
 # Not with ami_id: a pin is the operator's, so nothing may move it.

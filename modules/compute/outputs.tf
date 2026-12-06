@@ -1,6 +1,6 @@
 output "asg_name" {
-  description = "Auto Scaling Group name."
-  value       = aws_autoscaling_group.this.name
+  description = "Auto Scaling Group name. Read from the group's id, which is unknown until the group exists, so anything that looks up its instances waits for the first one."
+  value       = aws_autoscaling_group.this.id
 }
 
 output "instance_role_name" {

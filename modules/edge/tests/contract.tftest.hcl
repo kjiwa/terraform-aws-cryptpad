@@ -18,8 +18,9 @@ mock_provider "aws" {
 }
 
 variables {
-  name   = "cryptpad"
-  region = "ca-central-1"
+  name     = "cryptpad"
+  asg_name = "cryptpad"
+  region   = "ca-central-1"
   hosts = {
     main    = "docs.example.com"
     sandbox = "docs-sandbox.example.com"
