@@ -68,10 +68,6 @@ jobs:
           done
       - name: shell tests
         run: sh scripts/tests/run.sh
-      - name: lambda tests
-        run: |
-          pip install -r requirements-dev.txt
-          python -m pytest modules/edge/lambda -q
       # Every provider block in an example's lock file needs at least three h1
       # hashes (darwin_arm64, darwin_amd64, linux_amd64), because CI's own init
       # proves only linux_amd64 and a lock rewrite that dropped the others

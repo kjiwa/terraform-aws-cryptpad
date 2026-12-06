@@ -10,6 +10,4 @@ node_modules/
 .DS_Store
 .claude/
 modules/*/desired.zip
-modules/*/lambda/*.zip
 __pycache__/
-.pytest_cache/

@@ -25,11 +25,6 @@ updates:
       providers:
         patterns: ["*"]
 
-  - package-ecosystem: pip
-    directory: /modules/edge/lambda
-    schedule:
-      interval: weekly
-
   - package-ecosystem: pre-commit
     directory: /
     schedule:

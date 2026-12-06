@@ -19,7 +19,7 @@ resource "aws_cloudfront_distribution" "this" {
     domain_name = "origin.${var.name}.invalid"
 
     vpc_origin_config {
-      vpc_origin_id            = nonsensitive(aws_ssm_parameter.vpc_origin.value)
+      vpc_origin_id            = module.repoint.vpc_origin_ids["app"]
       origin_read_timeout      = 60
       origin_keepalive_timeout = 60
     }
@@ -58,7 +58,8 @@ resource "aws_cloudfront_distribution" "this" {
   }
 
   # The repoint Lambda owns the origin's domain name and VPC origin id after
-  # creation, so Terraform must not revert either.
+  # creation (the module's vpc_origin_ids output only seeds the latter), so
+  # Terraform must not revert either.
   lifecycle {
     ignore_changes = [origin]
   }
