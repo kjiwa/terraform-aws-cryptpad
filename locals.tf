@@ -4,14 +4,17 @@ locals {
   # The data volume is mounted here by the instance's boot script.
   data_dir = "/var/lib/cryptpad"
 
-  # The vendored keel rightsize check ships beside the instance files and
-  # installs as keel-rightsize-check.
+  # The vendored keel checks ship beside the instance files and install as
+  # keel-rightsize-check and keel-memory-fit-check.
   instance_files = merge(
     {
       for file in fileset("${path.module}/build/app/instance", "*") :
       "instance/${file}" => file("${path.module}/build/app/instance/${file}")
     },
-    { "instance/keel-rightsize-check.sh" = file("${path.module}/scripts/keel/rightsize-check.sh") },
+    {
+      "instance/keel-rightsize-check.sh"  = file("${path.module}/scripts/keel/rightsize-check.sh")
+      "instance/keel-memory-fit-check.sh" = file("${path.module}/scripts/keel/memory-fit-check.sh")
+    },
   )
 
   # The OIDC client secret is not rendered: the converge script reads it from
@@ -40,6 +43,7 @@ locals {
     "config.js" = templatefile("${path.module}/templates/config.js.tftpl", {
       data_dir    = local.data_dir
       enforce_mfa = var.enforce_mfa
+      admin_keys  = var.admin_keys
     })
     "sso.base.json" = jsonencode(local.sso_base)
   })

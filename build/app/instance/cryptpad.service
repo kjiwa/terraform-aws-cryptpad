@@ -19,11 +19,10 @@ ExecStart=/opt/cryptpad/current/node/bin/node server.js
 Restart=always
 RestartSec=5
 
-# The server is a cluster of 13 processes measured at about 950 MB RSS in
-# total. The cap sits well above that for headroom during pad activity and
-# eviction, and below the instance's memory so a leak kills this unit rather
-# than the host.
-MemoryMax=1700M
+# The cluster measured about 440 MB RSS after maxWorkers=1, 950 MB before. A
+# share of the instance's memory, not a fixed size, since the fit watchdog
+# resizes the instance: a leak kills this unit rather than the host.
+MemoryMax=80%
 
 # Pads are flat files; every open one holds descriptors. The stock unit
 # raises the default limit for the same reason.

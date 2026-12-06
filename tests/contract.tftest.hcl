@@ -118,15 +118,83 @@ run "rejects_a_non_https_issuer" {
   expect_failures = [var.oidc]
 }
 
-run "rejects_an_x86_instance_type" {
+run "rejects_a_memory_bound_that_is_not_a_power_of_two" {
   command = plan
   providers = {
     aws           = aws
     aws.us_east_1 = aws.us_east_1
   }
   variables {
-    instance_types = ["t3.small"]
+    memory_mib = { min = 1500, max = 8192 }
   }
 
-  expect_failures = [var.instance_types]
+  expect_failures = [var.memory_mib]
+}
+
+run "rejects_a_memory_floor_above_the_ceiling" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    memory_mib = { min = 4096, max = 2048 }
+  }
+
+  expect_failures = [var.memory_mib]
+}
+
+run "memory_bounds_default_to_micro_through_large" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = var.memory_mib.min == 1024 && var.memory_mib.max == 8192
+    error_message = "The default bounds span t4g.micro to t4g.large."
+  }
+}
+
+run "admin_keys_are_rendered_into_the_server_config" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    admin_keys = ["[admin@docs.example.com/AAAA=]"]
+  }
+
+  assert {
+    condition     = strcontains(local.config_objects["config.js"], "adminKeys: [\"[admin@docs.example.com/AAAA=]\"],")
+    error_message = "admin_keys must reach adminKeys in config.js."
+  }
+}
+
+run "no_admin_keys_by_default" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = strcontains(local.config_objects["config.js"], "adminKeys: [],")
+    error_message = "adminKeys is empty unless admin_keys is set."
+  }
+}
+
+run "keel_memory_fit_check_is_delivered" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = contains(keys(local.config_objects), "instance/keel-memory-fit-check.sh") && contains(keys(local.config_objects), "instance/cryptpad-fit-watchdog.timer")
+    error_message = "The fit check and the watchdog units ship in the delivery bucket."
+  }
 }

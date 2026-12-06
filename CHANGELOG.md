@@ -2,6 +2,20 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.3.0] - 2026-12-06
+
+### Changed
+
+- Breaking: `instance_types` is replaced by `memory_mib = { min, max }`, default `{ min = 1024, max = 8192 }`, each a power of two. The Auto Scaling group no longer lists types: it selects the cheapest arm64 Graviton type with at least the current memory floor and at most `max`, which spans `t4g.micro` through `t4g.large` by default. The first apply after upgrading changes the group's requirements and replaces the instance. Callers that set `instance_types` must remove it; a former 2 GiB floor is `memory_mib = { min = 2048, max = 4096 }`. An existing group keeps its current floor, because Terraform leaves the floor to the watchdog; see the README's sizing section to start lower.
+- `cryptpad.service` caps memory at 80% of the instance instead of a fixed 1700M, because the instance now resizes.
+- The delivery bucket also carries keel v0.7.0's `memory-fit-check.sh`, vendored beside the rightsize check; `scripts/check-keel-drift.sh` compares each vendored file with the tag it names.
+
+### Added
+
+- `cryptpad-fit-watchdog`, every five minutes: raises the memory floor on OOM kills or sustained pressure and lowers it after 14 quiet days, each time replacing the instance, and mails the alarms topic. At `memory_mib.max` it mails once per episode. The instance role gains `autoscaling:UpdateAutoScalingGroup` on its own group and `sns:Publish` on the alarms topic. Terraform ignores later changes to the group's memory floor, which the watchdog owns. `CRYPTPAD_FIT_DRY_RUN=1` logs the decision and changes nothing.
+- `admin_keys`, a list of administrator signing keys rendered into `adminKeys`.
+- README: a sizing section, and the cost table by size.
+
 ## [0.2.0] - 2026-12-06
 
 ### Changed

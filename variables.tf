@@ -54,15 +54,32 @@ variable "node_version" {
   type        = string
 }
 
-variable "instance_types" {
-  description = "arm64 instance types the Auto Scaling group may use, each with at least 2 GiB of memory, which CryptPad's developers recommend. A Spot pool is chosen among them at launch and the rightsize watchdog replaces the instance when a cheaper one appears."
-  type        = list(string)
-  default     = ["t4g.small", "t4g.medium"]
+variable "memory_mib" {
+  description = "Bounds in MiB on the instance's memory, each a power of two. The group launches the cheapest arm64 Graviton type with at least the current floor, and the fit watchdog moves the floor between min and max as measured memory use demands, replacing the instance each time. The default spans t4g.micro to t4g.large."
+  type = object({
+    min = number
+    max = number
+  })
+  default = {
+    min = 1024
+    max = 8192
+  }
 
   validation {
-    condition     = length(var.instance_types) > 0 && alltrue([for type in var.instance_types : can(regex("^[a-z][a-z0-9]*g\\.[a-z0-9]+$", type))])
-    error_message = "instance_types needs at least one Graviton type such as t4g.small, because the bundle is built for arm64 only."
+    condition     = alltrue([for bound in [var.memory_mib.min, var.memory_mib.max] : contains([for k in range(9, 21) : pow(2, k)], bound)])
+    error_message = "memory_mib.min and memory_mib.max must each be a power of two of at least 512, because the fit watchdog doubles and halves the floor."
   }
+
+  validation {
+    condition     = var.memory_mib.min <= var.memory_mib.max
+    error_message = "memory_mib.min must not exceed memory_mib.max."
+  }
+}
+
+variable "admin_keys" {
+  description = "Public signing keys of CryptPad administrators, rendered into adminKeys. A key is shown in the user's Settings after a first sign-in."
+  type        = list(string)
+  default     = []
 }
 
 variable "spot_enabled" {

@@ -40,7 +40,7 @@ module "compute" {
   name                       = var.name
   region                     = data.aws_region.current.region
   spot_enabled               = var.spot_enabled
-  instance_types             = var.instance_types
+  memory_mib                 = var.memory_mib
   ami_id                     = var.ami_id
   subnet_id                  = module.network.subnet_id
   app_sg_id                  = module.network.app_sg_id
@@ -54,6 +54,7 @@ module "compute" {
   user_pool_id               = var.oidc.user_pool_id
   rightsize_schedule         = var.rightsize_schedule
   rightsize_min_uptime_hours = var.rightsize_min_uptime_hours
+  alarm_topic_arn            = aws_sns_topic.alarms.arn
 }
 
 module "edge" {

@@ -1,0 +1,11 @@
+# Single memory-fit tick: move the instance's memory floor when measured use
+# calls for it. Driven by cryptpad-fit-watchdog.timer; installed and enabled by
+# boot.
+[Unit]
+Description=cryptpad memory fit
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/cryptpad-fit-watchdog

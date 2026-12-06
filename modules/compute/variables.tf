@@ -14,9 +14,12 @@ variable "spot_enabled" {
   default     = false
 }
 
-variable "instance_types" {
-  description = "Instance types the group may launch (the ASG's allowed_instance_types). Graviton only."
-  type        = list(string)
+variable "memory_mib" {
+  description = "Bounds in MiB on the instance's memory. The group's override takes min as its initial floor and max as its ceiling; the fit watchdog moves the live floor between them. Written to instance.env."
+  type = object({
+    min = number
+    max = number
+  })
 }
 
 variable "ami_id" {
@@ -83,5 +86,10 @@ variable "rightsize_min_uptime_hours" {
 
 variable "config_hash" {
   description = "Hash of every file delivered through the config bucket. It is baked into user data, so a change replaces the instance, which fetches those files only at boot."
+  type        = string
+}
+
+variable "alarm_topic_arn" {
+  description = "ARN of the SNS topic the fit watchdog publishes to. The instance may publish to this one topic."
   type        = string
 }

@@ -138,6 +138,22 @@ data "aws_iam_policy_document" "instance" {
     resources = ["*"]
   }
 
+  # The fit watchdog rewrites the group's memory floor. DescribeAutoScalingGroups
+  # above has no resource-level form; this one names the group.
+  statement {
+    sid       = "FitUpdateGroup"
+    effect    = "Allow"
+    actions   = ["autoscaling:UpdateAutoScalingGroup"]
+    resources = ["arn:aws:autoscaling:${var.region}:${data.aws_caller_identity.current.account_id}:autoScalingGroup:*:autoScalingGroupName/${var.name}"]
+  }
+
+  statement {
+    sid       = "FitNotify"
+    effect    = "Allow"
+    actions   = ["sns:Publish"]
+    resources = [var.alarm_topic_arn]
+  }
+
   # The watchdogs terminate the instance directly. Resource "*" since the
   # instance ID is only known at runtime; the Project tag (from the ASG's tag
   # block) scopes this to the stack's own instances.

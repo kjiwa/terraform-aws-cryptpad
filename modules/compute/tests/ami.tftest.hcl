@@ -13,7 +13,7 @@ mock_provider "aws" {
 variables {
   name                       = "cryptpad"
   region                     = "us-east-1"
-  instance_types             = ["t4g.small"]
+  memory_mib                 = { min = 1024, max = 8192 }
   subnet_id                  = "subnet-0123456789abcdef0"
   app_sg_id                  = "sg-0123456789abcdef0"
   app_port                   = 3000
@@ -25,6 +25,7 @@ variables {
   user_pool_id               = "us-east-1_AbCdEf123"
   rightsize_schedule         = "daily"
   rightsize_min_uptime_hours = 24
+  alarm_topic_arn            = "arn:aws:sns:us-east-1:123456789012:cryptpad-alarms"
 }
 
 run "unpinned_seeds_the_template_from_the_arm64_release" {
