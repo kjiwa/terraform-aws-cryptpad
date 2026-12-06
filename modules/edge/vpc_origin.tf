@@ -11,7 +11,7 @@ data "aws_instances" "this" {
 
 locals {
   instance_id  = try(data.aws_instances.this.ids[0], null)
-  instance_arn = "arn:aws:ec2:${var.region}:${data.aws_caller_identity.current.account_id}:instance/${local.instance_id}"
+  instance_arn = local.instance_id == null ? null : "arn:aws:ec2:${var.region}:${data.aws_caller_identity.current.account_id}:instance/${local.instance_id}"
 }
 
 # VPC origins carry no hourly charge.
