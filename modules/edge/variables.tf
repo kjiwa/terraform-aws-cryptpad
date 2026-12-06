@@ -4,12 +4,12 @@ variable "name" {
 }
 
 variable "region" {
-  description = "AWS region the instance and VPC origin live in, used to build the instance ARN."
+  description = "AWS region the instance, the VPC origin and the repoint Lambda live in."
   type        = string
 }
 
 variable "asg_name" {
-  description = "Auto Scaling group whose running instance is the VPC origin's first target. Passing the group's id makes the lookup wait for the group on the first apply."
+  description = "Auto Scaling group whose running instance the VPC origin targets. Pass the group's id so the first apply waits for the group to launch an instance."
   type        = string
 }
 

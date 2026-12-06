@@ -69,30 +69,3 @@ run "only_hsts_is_added_to_responses" {
     error_message = "CryptPad sets its own CSP, so the policy adds HSTS only."
   }
 }
-
-run "the_origin_is_plain_http_on_the_app_port" {
-  command = plan
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
-
-  assert {
-    condition     = aws_cloudfront_vpc_origin.this.vpc_origin_endpoint_config[0].http_port == 3000 && aws_cloudfront_vpc_origin.this.vpc_origin_endpoint_config[0].origin_protocol_policy == "http-only"
-    error_message = "CloudFront reaches the instance over HTTP on CryptPad's port."
-  }
-}
-
-run "fails_clearly_without_a_running_instance" {
-  command = plan
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
-  override_data {
-    target = data.aws_instances.this
-    values = { ids = [] }
-  }
-
-  expect_failures = [aws_cloudfront_vpc_origin.this]
-}

@@ -7,7 +7,7 @@ Terraform module for self-hosting [CryptPad](https://cryptpad.org/), an end-to-e
 - An IPv6-only VPC with no NAT gateway. The instance has no public address and no inbound path except CloudFront's VPC origin and an EC2 Instance Connect Endpoint for break-glass SSH.
 - One instance in an Auto Scaling group of one, on Spot unless `spot_enabled` is false. Amazon Linux 2023 on Graviton, kept current by the keel `ami-updater`.
 - A CloudFront distribution with one ACM certificate for the main and the sandbox hostname. CloudFront adds HSTS and nothing else: CryptPad's server sets its own CSP and cross-origin headers, and tells the two hostnames apart by the `Host` header, which the distribution forwards untouched.
-- A Lambda that repoints the VPC origin at the replacement instance after every Spot reclaim or refresh.
+- keel's `vpc-origin-repoint`: the VPC origin, and a Lambda that repoints it at the replacement instance after every Spot reclaim or refresh.
 - An encrypted EBS data volume with an AWS Backup plan (keel `data-volume`). Every user's encrypted data lives there.
 - A CodeBuild project that bundles CryptPad, the `cryptpad/sso` plugin and a Node.js runtime and publishes them to S3. The instance polls S3 and installs the release itself, so it needs no route to GitHub.
 

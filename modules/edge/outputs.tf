@@ -27,8 +27,3 @@ output "distribution_arn" {
   description = "CloudFront distribution ARN."
   value       = aws_cloudfront_distribution.this.arn
 }
-
-output "vpc_origin_parameter_arn" {
-  description = "ARN of the SSM parameter holding the live VPC origin id."
-  value       = aws_ssm_parameter.vpc_origin.arn
-}

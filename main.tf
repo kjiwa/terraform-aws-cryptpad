@@ -10,7 +10,7 @@ module "network" {
 # The data volume and its backups come straight from keel. The module has no
 # wrapper because it would add nothing but a second copy of the variables.
 module "data_volume" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/data-volume?ref=468f70d4badd254fb0bad2c5557c80c39a7f05ce" # v0.5.0
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/data-volume?ref=a36c7937bf363df9e21226651a2c4e50c84bf82a" # v0.6.1
 
   name_prefix   = var.name
   az            = module.network.az
@@ -78,7 +78,7 @@ module "edge" {
 # Not with ami_id: a pin is the operator's, so nothing may move it.
 module "ami_updater" {
   count  = var.ami_id == null ? 1 : 0
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/ami-updater?ref=468f70d4badd254fb0bad2c5557c80c39a7f05ce" # v0.5.0
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/ami-updater?ref=a36c7937bf363df9e21226651a2c4e50c84bf82a" # v0.6.1
 
   name_prefix         = var.name
   asg_name            = module.compute.asg_name
