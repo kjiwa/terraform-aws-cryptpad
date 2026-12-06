@@ -1,0 +1,6 @@
+# Deliberate cost and architecture trade-offs.
+
+# No WAF in front of CloudFront: a web ACL costs more each month than the rest
+# of the instance, and CryptPad's own accounts, quotas and end-to-end
+# encryption bound what an anonymous request can reach.
+AVD-AWS-0011

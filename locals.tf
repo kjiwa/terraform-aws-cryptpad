@@ -1,0 +1,46 @@
+locals {
+  app_port = 3000
+
+  # The data volume is mounted here by the instance's boot script.
+  data_dir = "/var/lib/cryptpad"
+
+  # The vendored keel rightsize check ships beside the instance files and
+  # installs as keel-rightsize-check.
+  instance_files = merge(
+    {
+      for file in fileset("${path.module}/build/app/instance", "*") :
+      "instance/${file}" => file("${path.module}/build/app/instance/${file}")
+    },
+    { "instance/keel-rightsize-check.sh" = file("${path.module}/scripts/keel/rightsize-check.sh") },
+  )
+
+  # The OIDC client secret is not rendered: the converge script reads it from
+  # Cognito and adds it to sso.base.json to produce the plugin's sso.js.
+  sso_base = {
+    enabled         = true
+    enforced        = true
+    cpPassword      = true
+    forceCpPassword = true
+    list = [{
+      name           = var.oidc.provider_name
+      type           = "oidc"
+      url            = var.oidc.issuer
+      client_id      = var.oidc.client_id
+      username_claim = "cognito:username"
+      username_scope = "profile"
+    }]
+  }
+
+  config_objects = merge(local.instance_files, {
+    "infra.js" = templatefile("${path.module}/templates/infra.js.tftpl", {
+      origin         = "https://${var.hosts.main}"
+      sandbox_origin = "https://${var.hosts.sandbox}"
+      port           = local.app_port
+    })
+    "config.js" = templatefile("${path.module}/templates/config.js.tftpl", {
+      data_dir    = local.data_dir
+      enforce_mfa = var.enforce_mfa
+    })
+    "sso.base.json" = jsonencode(local.sso_base)
+  })
+}

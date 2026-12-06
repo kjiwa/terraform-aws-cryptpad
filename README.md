@@ -1,2 +1,106 @@
 # terraform-aws-cryptpad
-Terraform module for self-hosting CryptPad on AWS: one Spot instance behind CloudFront, OIDC sign-in through Cognito, an encrypted data volume with AWS Backup.
+
+Terraform module for self-hosting [CryptPad](https://cryptpad.org/), an end-to-end encrypted collaborative document suite, on one AWS Spot instance, with sign-in through any OpenID Connect provider.
+
+## What it builds
+
+- An IPv6-only VPC with no NAT gateway. The instance has no public address and no inbound path except CloudFront's VPC origin and an EC2 Instance Connect Endpoint for break-glass SSH.
+- One instance in an Auto Scaling group of one, on Spot unless `spot_enabled` is false. Amazon Linux 2023 on Graviton, kept current by the keel `ami-updater`.
+- A CloudFront distribution with one ACM certificate for the main and the sandbox hostname. CloudFront adds HSTS and nothing else: CryptPad's server sets its own CSP and cross-origin headers, and tells the two hostnames apart by the `Host` header, which the distribution forwards untouched.
+- A Lambda that repoints the VPC origin at the replacement instance after every Spot reclaim or refresh.
+- An encrypted EBS data volume with an AWS Backup plan (keel `data-volume`). Every user's encrypted data lives there.
+- A CodeBuild project that bundles CryptPad, the `cryptpad/sso` plugin and a Node.js runtime and publishes them to S3. The instance polls S3 and installs the release itself, so it needs no route to GitHub.
+
+The module has no provider, backend or DNS zone. The caller passes both AWS providers and publishes `dns_records` wherever the domain's DNS lives.
+
+## Security model
+
+CryptPad encrypts documents in the browser, so the server stores only ciphertext. Sign-in through an identity provider alone would weaken that: the plugin then gives an account a random seed that the server stores in plaintext and returns on every login, and whoever holds it could open the drive. The module therefore sets `forceCpPassword` and `enforced`: every account has a CryptPad password of its own that feeds the drive's key derivation, and registration is limited to single sign-on. Cost: a second credential per person, and a forgotten CryptPad password cannot be recovered by an administrator, only from a backup the person saved.
+
+The OIDC client secret is not an input. The instance reads it from Cognito with `DescribeUserPoolClient` at install time, so it stays out of this module's state.
+
+## Usage
+
+```hcl
+module "cryptpad" {
+  source = "git::https://github.com/kjiwa/terraform-aws-cryptpad.git?ref=<commit sha>" # vX.Y.Z
+
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  hosts        = { main = "docs.example.com", sandbox = "docs-sandbox.example.com" }
+  oidc         = { issuer = "https://cognito-idp.<region>.amazonaws.com/<pool id>", client_id = "<app client id>", user_pool_id = "<pool id>" }
+  node_version = "24.11.1"
+  alarm_email  = "alerts@example.com"
+}
+```
+
+See [examples/minimal](examples/minimal). The identity provider needs a confidential client whose callback is `https://<hosts.main>/ssoauth`.
+
+## First apply
+
+The certificate and the distribution each wait on DNS records that exist only after the step before.
+
+1. Apply `module.edge.aws_acm_certificate.this`, then publish the validation records. A targeted apply does not write outputs, so read them with `aws acm describe-certificate --region us-east-1`.
+2. Apply everything. The first build starts when the delivery objects are written and takes a few minutes; the instance installs the release at its next converge tick.
+3. Publish the two host CNAMEs from `dns_records`.
+
+## Operations
+
+- The first administrator is created from an install token the server writes at first start, or by adding a signing key to `adminKeys`. The account that opens `/install/` is a classic username and password account, because enforcement of single sign-on is a client-side UI feature.
+- A new release is a change to `cryptpad_version`, `sso_plugin_version` or `node_version`: the apply writes the build source and the instance installs the result.
+- Restoring: set `data_volume_snapshot_id` to a recovery point's snapshot and replace the volume.
+- Break-glass: open an EC2 Instance Connect Endpoint tunnel to the instance.
+
+<!-- BEGIN_TF_DOCS -->
+## Requirements
+
+| Name | Version |
+| ---- | ------- |
+| terraform | >= 1.15 |
+| archive | >= 2.4 |
+| aws | >= 6.45 |
+
+## Resources
+
+| Name | Type |
+| ---- | ---- |
+| [aws_sns_topic.alarms](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sns_topic) | resource |
+| [aws_sns_topic_subscription.alarm_email](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sns_topic_subscription) | resource |
+| [aws_region.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/region) | data source |
+
+## Inputs
+
+| Name | Description | Type | Default | Required |
+| ---- | ----------- | ---- | ------- | :------: |
+| alarm\_email | Address that receives the operational alarms: the AMI updater's age and error alarms. Confirm the SNS subscription from the email after the first apply. | `string` | n/a | yes |
+| hosts | Fully qualified hostnames CryptPad serves: the main origin and the sandbox origin it isolates untrusted content on. The sandbox must be a different hostname, and one certificate covers both. | ```object({ main = string sandbox = string })``` | n/a | yes |
+| node\_version | Node.js release the bundle ships, which must satisfy the engines CryptPad declares for cryptpad\_version. | `string` | n/a | yes |
+| oidc | OIDC client CryptPad signs people in with. issuer is the identity provider's issuer URL, client\_id its app client and user\_pool\_id the Cognito pool the instance reads the client secret from at boot, so no secret passes through this module's inputs. | ```object({ provider_name = optional(string, "Single sign-on") issuer = string client_id = string user_pool_id = string })``` | n/a | yes |
+| ami\_id | Pins the arm64 AMI by ID, which stops the AMI updater from moving it. Null follows the latest Amazon Linux 2023 image. | `string` | `null` | no |
+| ami\_max\_age\_days | Age in days past which the running instance's AMI makes the AMI updater replace the instance, once a newer one is targeted. The replacement is an outage of several minutes. Ignored with ami\_id. | `number` | `14` | no |
+| backup | Backup of the data volume through one AWS Backup plan: local, cross\_region, cross\_account or disabled. See the keel data-volume module for each mode. | ```object({ mode = optional(string, "local") schedule = optional(string, "cron(0 3 * * ? *)") retention_days = optional(number, 7) remote_retention_days = optional(number, 0) account_id = optional(string) dest_vault_name = optional(string) })``` | `{}` | no |
+| backup\_region | Destination region for off-site backup copies. The replica vault exists there only under cross\_region. | `string` | `"us-east-2"` | no |
+| cryptpad\_version | CryptPad git tag the build installs. | `string` | `"2026.10.2"` | no |
+| data\_volume\_size\_gib | Size in GiB of the encrypted EBS volume holding every user's data. It cannot shrink, and growing it is an online operation. | `number` | `10` | no |
+| data\_volume\_snapshot\_id | Snapshot to create the data volume from, for restoring a backup. Null creates an empty volume. | `string` | `null` | no |
+| enforce\_mfa | Ask every user for a TOTP code at login, through CryptPad's mandatory two-factor setting. Whether it applies to sign-ins through the identity provider is unverified, so leave it off unless a test shows it does. | `bool` | `false` | no |
+| instance\_types | arm64 instance types the Auto Scaling group may use, each with at least 2 GiB of memory, which CryptPad's developers recommend. A Spot pool is chosen among them at launch and the rightsize watchdog replaces the instance when a cheaper one appears. | `list(string)` | ```[ "t4g.small", "t4g.medium" ]``` | no |
+| name | Prefix for resource names, and the Project tag value the instance, its IAM conditions and the repoint Lambda key on. | `string` | `"cryptpad"` | no |
+| rightsize\_min\_uptime\_hours | Minimum instance uptime before the rightsize watchdog may force a replacement, which bounds churn. | `number` | `3` | no |
+| rightsize\_schedule | systemd OnCalendar expression for the rightsize watchdog, which replaces the instance when the cheapest eligible Spot pool costs at most 75% of the current type's price. Spot only. | `string` | `"*-*-* 09:00:00 UTC"` | no |
+| spot\_enabled | Run the instance on Spot. False runs it On-Demand, at roughly three times the price and without reclaim outages. | `bool` | `true` | no |
+| sso\_plugin\_version | cryptpad/sso git tag the build installs. It must support the CryptPad version. | `string` | `"1.0.0"` | no |
+
+## Outputs
+
+| Name | Description |
+| ---- | ----------- |
+| asg\_name | Auto Scaling group name, for instance refreshes and break-glass access. |
+| build\_project\_name | CodeBuild project that builds the bundle, for starting a rebuild by hand. |
+| dns\_records | Records to publish at the DNS host: the certificate validation records and a CNAME from each host to the distribution. |
+| instance\_role\_arn | ARN of the instance's IAM role. |
+| volume\_id | ID of the data volume holding every user's data. |
+<!-- END_TF_DOCS -->

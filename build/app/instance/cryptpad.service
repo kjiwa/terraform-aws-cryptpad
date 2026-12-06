@@ -1,0 +1,54 @@
+# CryptPad itself. Deliberately NOT enabled by boot: cryptpad-converge.sh
+# enables and starts it once a release exists at /opt/cryptpad/current.
+# Config comes from /etc/cryptpad through the env vars CryptPad's own loaders
+# read (lib/load-config.js, lib/plugins/sso/index.js), so nothing is written
+# into the release.
+[Unit]
+Description=CryptPad
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=cryptpad
+Group=cryptpad
+WorkingDirectory=/opt/cryptpad/current/app
+Environment=CRYPTPAD_CONFIG=/etc/cryptpad/config.js
+Environment=CRYPTPAD_CONFIG_INFRA=/etc/cryptpad/infra.js
+Environment=CRYPTPAD_SSO_CONFIG=/etc/cryptpad/sso.js
+ExecStart=/opt/cryptpad/current/node/bin/node server.js
+Restart=always
+RestartSec=5
+
+# The server is a cluster of 13 processes measured at about 950 MB RSS in
+# total. The cap sits well above that for headroom during pad activity and
+# eviction, and below the instance's memory so a leak kills this unit rather
+# than the host.
+MemoryMax=1700M
+
+# Pads are flat files; every open one holds descriptors. The stock unit
+# raises the default limit for the same reason.
+LimitNOFILE=65536
+
+# Read-only root except the data volume (datastore, data, block, blob and
+# customize are symlinks into it); no privilege escalation; isolated /tmp.
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/cryptpad
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

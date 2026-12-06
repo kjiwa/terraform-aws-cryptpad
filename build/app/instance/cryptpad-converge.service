@@ -1,0 +1,12 @@
+# Deploy mechanism: syncs the app release and its configuration from S3 and
+# restarts cryptpad.service only if something changed (or starts it if it is
+# not running, e.g. after a reboot). Driven by cryptpad-converge.timer;
+# installed and enabled by boot.
+[Unit]
+Description=cryptpad converge (release sync and deploy)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/cryptpad-converge

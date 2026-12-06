@@ -1,0 +1,12 @@
+# Single health-check tick: request localhost, count consecutive failures,
+# terminate the instance at the threshold (self-healing via ASG replacement).
+# Driven by cryptpad-health-watchdog.timer; installed and enabled by boot,
+# kept current thereafter by the boot-time install of config/instance/.
+[Unit]
+Description=cryptpad app health check tick (self-healing via ASG replacement)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/cryptpad-health-watchdog

@@ -1,0 +1,15 @@
+// One listener serves both origins by Host header: neither origin carries a
+// port and httpSafePort is unset. httpHost "::" accepts the CloudFront VPC
+// origin's IPv6 connections and IPv4 loopback alike.
+module.exports = {
+    public: {
+        origin: ${jsonencode(origin)},
+        sandboxOrigin: ${jsonencode(sandbox_origin)},
+        httpHost: "::",
+        httpPort: ${port},
+        httpServerId: ""
+    },
+    front: [{ host: "127.0.0.1", port: 3010 }],
+    core: [{ host: "127.0.0.1", port: 3020 }],
+    storage: [{ host: "127.0.0.1", port: 3030, wsPort: 3040 }]
+};

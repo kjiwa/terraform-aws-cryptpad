@@ -1,0 +1,11 @@
+# Single rightsize tick: replace the instance if a cheaper eligible Spot pool
+# is available. Driven by cryptpad-rightsize-watchdog.timer; installed and
+# enabled by boot.
+[Unit]
+Description=cryptpad scale-back to the cheapest eligible Spot pool
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/cryptpad-rightsize-watchdog
