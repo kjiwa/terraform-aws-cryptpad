@@ -4,7 +4,7 @@
 # redacted. It works while CryptPad is down. The root attaches the origins and
 # behaviors outputs to the distribution in modules/edge.
 module "core" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=ed7d8cfb428b70b25d6a72e1049242415e07f2b9" # v0.13.0
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=33bc7732ec1bf9600567c9ab28d8daf1fd7f7d33" # v0.13.1
 
   name_prefix      = var.name
   path_prefix      = "/_status"

@@ -2,7 +2,7 @@
 # alert live in the status-page modules. The topic they create is the spine's
 # one alarm topic.
 module "availability" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/availability?ref=ed7d8cfb428b70b25d6a72e1049242415e07f2b9" # v0.13.0
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/availability?ref=33bc7732ec1bf9600567c9ab28d8daf1fd7f7d33" # v0.13.1
 
   name_prefix      = var.name
   metric_namespace = var.name
@@ -17,7 +17,7 @@ module "availability" {
 # The instance publishes no disk metrics, so only the backup-failure rule and
 # the dashboard apply.
 module "host_alarms" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/host-alarms?ref=ed7d8cfb428b70b25d6a72e1049242415e07f2b9" # v0.13.0
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/host-alarms?ref=33bc7732ec1bf9600567c9ab28d8daf1fd7f7d33" # v0.13.1
 
   name_prefix      = var.name
   metric_namespace = var.name

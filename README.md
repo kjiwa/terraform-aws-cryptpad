@@ -86,7 +86,7 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 
 - The first administrator: while no administrator exists the server writes an install token to `decrees/decree.ndjson` on the data volume, as an `ADD_INSTALL_TOKEN` entry. The install page is `https://<hosts.main>/install/#<token>` (the URL form is read from CryptPad's source, not tested). That page creates a classic username and password account, because enforcement of single sign-on is a client-side UI feature. Alternatively set `admin_keys` to the signing key shown in Settings after a first sign-in, which renders into `adminKeys` in `config.js`.
 - A new release is a change to `cryptpad_version`, `sso_plugin_version` or `node_version`: the apply writes the build source and the instance installs the result.
-- Restoring: set `data_volume_snapshot_id` to a recovery point's snapshot and replace the volume.
+- Restoring: follow the [restore runbook](docs/restore.md).
 - Break-glass: open an EC2 Instance Connect Endpoint tunnel to the instance.
 
 <!-- BEGIN_TF_DOCS -->
@@ -119,7 +119,7 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 | backup\_region | Destination region for off-site backup copies. The replica vault exists there only under cross\_region. | `string` | `"us-east-2"` | no |
 | cryptpad\_version | CryptPad git tag the build installs. | `string` | `"2026.10.2"` | no |
 | data\_volume\_size\_gib | Size in GiB of the encrypted EBS volume holding every user's data. It cannot shrink, and growing it is an online operation. | `number` | `10` | no |
-| data\_volume\_snapshot\_id | Snapshot to create the data volume from, for restoring a backup. Null creates an empty volume. | `string` | `null` | no |
+| data\_volume\_snapshot\_id | Snapshot to create the data volume from when a deployment is first applied, for rebuilding from a backup. A live deployment restores as docs/restore.md describes. Null creates an empty volume. | `string` | `null` | no |
 | enforce\_mfa | Ask every user for a TOTP code at login, through CryptPad's mandatory two-factor setting. Whether it applies to sign-ins through the identity provider is unverified, so leave it off unless a test shows it does. | `bool` | `false` | no |
 | error\_pages | Title and optional stylesheet (theme\_css) of the 502, 503 and 504 pages CloudFront serves while the instance is down. | ```object({ title = optional(string, "Documents") theme_css = optional(string) })``` | `{}` | no |
 | memory\_mib | Bounds in MiB on the instance's memory, each a power of two. The group launches the cheapest arm64 Graviton type with at least the current floor, and the fit watchdog moves the floor between min and max as measured memory use demands, replacing the instance each time. The default spans t4g.micro to t4g.large. | ```object({ min = number max = number })``` | ```{ "max": 8192, "min": 1024 }``` | no |

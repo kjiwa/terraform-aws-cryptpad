@@ -2,6 +2,18 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.7.1] - 2026-12-06
+
+Needs a new apply to publish the new status page and its config.
+
+### Added
+
+- A [restore runbook](docs/restore.md) for the data volume.
+
+### Fixed
+
+- The status page no longer asks visitors to sign in: its config sets no `signInUrl`, and `terraform-aws-status-page` v0.13.1 then draws no sign-in prompt.
+
 ## [0.7.0] - 2026-12-06
 
 Needs a new apply. The first apply creates the uptime recorder, the status page and their topic, modifies the distribution in place (two origins and seven ordered behaviors, plus the error page's status link), and destroys the old alarm topic and its subscription. The plan must show no change to the VPC origin's domain name or id; any change there means stop.

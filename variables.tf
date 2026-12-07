@@ -150,7 +150,7 @@ variable "data_volume_size_gib" {
 }
 
 variable "data_volume_snapshot_id" {
-  description = "Snapshot to create the data volume from, for restoring a backup. Null creates an empty volume."
+  description = "Snapshot to create the data volume from when a deployment is first applied, for rebuilding from a backup. A live deployment restores as docs/restore.md describes. Null creates an empty volume."
   type        = string
   default     = null
 }
