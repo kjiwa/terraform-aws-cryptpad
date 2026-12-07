@@ -49,6 +49,17 @@ variable "sso_plugin_version" {
   default     = "1.0.0"
 }
 
+variable "sso_drive_key" {
+  description = "Whether sign-in needs a personal CryptPad password: required (the default, so the server holds nothing that opens a drive), optional, or off (the server holds a per-account seed that opens the drive)."
+  type        = string
+  default     = "required"
+
+  validation {
+    condition     = contains(["required", "optional", "off"], var.sso_drive_key)
+    error_message = "sso_drive_key must be one of required, optional or off, because those are the only modes the CryptPad single sign-on plugin's password settings can express."
+  }
+}
+
 variable "node_version" {
   description = "Node.js release the bundle ships, which must satisfy the engines CryptPad declares for cryptpad_version."
   type        = string

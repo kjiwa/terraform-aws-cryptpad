@@ -1,0 +1,6 @@
+define(['/common/translations/messages.js'], function (Messages) {
+%{ if override_register_hint ~}
+    Messages.ssoauth_form_hint_register = "Choose a CryptPad password of at least 8 characters. It encrypts your documents so the server cannot read them. It cannot be recovered: after signing in, save a backup from Settings.";
+%{ endif ~}
+    return Messages;
+});

@@ -3,7 +3,7 @@
 # Spot replacement converges itself. Every tick, under an exclusive lock:
 # fetch the release pointer (current.json); if it names a release that is not
 # installed, download, verify and extract it beside the previous one; prepare
-# the app (persistent data links, application_config.js, sso.js); switch
+# the app (persistent data links, application_config.js, translations, sso.js); switch
 # /opt/cryptpad/current atomically; restart cryptpad.service only when the
 # release or the rendered sso.js changed, or start it if it is not running
 # (cryptpad.service is never enabled by boot). Any failure exits non-zero with
@@ -163,6 +163,25 @@ ensure_application_config() {
   log "Created application_config.js"
 }
 
+# Copies the delivered translation overrides into the data volume's customize
+# directory. The browser fetches them, so a change needs no restart.
+install_translations() {
+  _install_tr_src="$CONFIG_DIR/messages.js"
+  [ -f "$_install_tr_src" ] || fail "$_install_tr_src not found"
+  _install_tr_dir="$DATA_DIR/customize/translations"
+  _install_tr_dest="$_install_tr_dir/messages.js"
+  mkdir -p "$_install_tr_dir"
+  chown "$CRYPTPAD_USER:$CRYPTPAD_USER" "$_install_tr_dir"
+  if [ -f "$_install_tr_dest" ] && cmp -s "$_install_tr_src" "$_install_tr_dest"; then
+    return 0
+  fi
+  cp "$_install_tr_src" "$_install_tr_dest.tmp.$$"
+  chmod 0644 "$_install_tr_dest.tmp.$$"
+  chown "$CRYPTPAD_USER:$CRYPTPAD_USER" "$_install_tr_dest.tmp.$$"
+  mv -f "$_install_tr_dest.tmp.$$" "$_install_tr_dest"
+  log "Installed translations"
+}
+
 # Fetches the app client's secret. Stdout only; never logged.
 client_secret() {
   _client_secret_id="$(jq -r '.list[0].client_id // empty' "$CONFIG_DIR/sso.base.json")"
@@ -238,6 +257,7 @@ converge_release() {
   fi
   link_data "$_converge_dir"
   ensure_application_config "$_converge_dir"
+  install_translations
   render_sso
 
   if [ "$_converge_prev" != "$_converge_dir" ]; then
