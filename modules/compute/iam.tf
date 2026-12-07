@@ -138,13 +138,13 @@ data "aws_iam_policy_document" "instance" {
     resources = ["*"]
   }
 
-  # The fit watchdog rewrites the group's memory floor. DescribeAutoScalingGroups
-  # above has no resource-level form; this one names the group.
+  # The fit watchdog asks this function to rewrite the group's memory floor;
+  # the function holds the autoscaling and launch permissions, not the instance.
   statement {
-    sid       = "FitUpdateGroup"
+    sid       = "FitInvokeMemoryFloor"
     effect    = "Allow"
-    actions   = ["autoscaling:UpdateAutoScalingGroup"]
-    resources = ["arn:aws:autoscaling:${var.region}:${data.aws_caller_identity.current.account_id}:autoScalingGroup:*:autoScalingGroupName/${var.name}"]
+    actions   = ["lambda:InvokeFunction"]
+    resources = ["arn:aws:lambda:${var.region}:${data.aws_caller_identity.current.account_id}:function:${var.memory_floor_function_name}"]
   }
 
   statement {

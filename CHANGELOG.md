@@ -2,6 +2,20 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.4.0] - 2026-12-06
+
+Needs a new apply: it creates keel's memory-floor Lambda, its role and log group, and changes the instance role and launch template, which replaces the instance. No input changes are breaking.
+
+### Changed
+
+- The fit watchdog moves the memory floor by invoking keel v0.8.0's `memory-floor` Lambda, which holds the autoscaling and launch permissions and rewrites the group's policy. The instance role loses `autoscaling:UpdateAutoScalingGroup` and gains `lambda:InvokeFunction` on that one function.
+- keel `data-volume`, `ami-updater` and `vpc-origin-repoint` are pinned to v0.8.0.
+
+### Added
+
+- `launch_url` output: the main host's `/login/` page, the portal tile target. With single sign-on forced and one provider, it starts SSO without a click and sends an already signed-in browser to the drive.
+- `memory_floor_function_name` on the compute module, written to `instance.env` as `MEMORY_FLOOR_FUNCTION`.
+
 ## [0.3.0] - 2026-12-06
 
 ### Changed

@@ -26,6 +26,7 @@ variables {
   rightsize_schedule         = "daily"
   rightsize_min_uptime_hours = 24
   alarm_topic_arn            = "arn:aws:sns:us-east-1:123456789012:cryptpad-alarms"
+  memory_floor_function_name = "cryptpad-memory-floor"
 }
 
 run "unpinned_seeds_the_template_from_the_arm64_release" {

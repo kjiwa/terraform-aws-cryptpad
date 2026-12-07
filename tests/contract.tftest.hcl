@@ -198,3 +198,29 @@ run "keel_memory_fit_check_is_delivered" {
     error_message = "The fit check and the watchdog units ship in the delivery bucket."
   }
 }
+
+run "memory_floor_function_is_named_for_the_stack" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = local.memory_floor_function == "${var.name}-memory-floor"
+    error_message = "The function name derives from the stack name."
+  }
+}
+
+run "launch_url_is_the_login_page_of_the_main_host" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = output.launch_url == "https://docs.example.com/login/"
+    error_message = "launch_url must be the main host's /login/ page."
+  }
+}

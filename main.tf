@@ -10,7 +10,7 @@ module "network" {
 # The data volume and its backups come straight from keel. The module has no
 # wrapper because it would add nothing but a second copy of the variables.
 module "data_volume" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/data-volume?ref=a36c7937bf363df9e21226651a2c4e50c84bf82a" # v0.6.1
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/data-volume?ref=125ac44c3158b6746f39386f29e12d998ce1243d" # v0.8.0
 
   name_prefix   = var.name
   az            = module.network.az
@@ -55,6 +55,7 @@ module "compute" {
   rightsize_schedule         = var.rightsize_schedule
   rightsize_min_uptime_hours = var.rightsize_min_uptime_hours
   alarm_topic_arn            = aws_sns_topic.alarms.arn
+  memory_floor_function_name = local.memory_floor_function
 }
 
 module "edge" {
@@ -79,7 +80,7 @@ module "edge" {
 # Not with ami_id: a pin is the operator's, so nothing may move it.
 module "ami_updater" {
   count  = var.ami_id == null ? 1 : 0
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/ami-updater?ref=a36c7937bf363df9e21226651a2c4e50c84bf82a" # v0.6.1
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/ami-updater?ref=125ac44c3158b6746f39386f29e12d998ce1243d" # v0.8.0
 
   name_prefix         = var.name
   asg_name            = module.compute.asg_name
@@ -91,4 +92,16 @@ module "ami_updater" {
   # The group's own instance_refresh, so a forced refresh is the same in-place
   # replacement as any other.
   refresh_preferences = module.compute.refresh_preferences
+}
+
+# The instance may only invoke this function; it holds the permissions that
+# rewrite the group's memory floor.
+module "memory_floor" {
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/memory-floor?ref=125ac44c3158b6746f39386f29e12d998ce1243d" # v0.8.0
+
+  function_name       = local.memory_floor_function
+  asg_name            = module.compute.asg_name
+  launch_template_ids = module.compute.launch_template_ids
+  instance_role_arns  = [module.compute.instance_role_arn]
+  memory_mib          = var.memory_mib
 }

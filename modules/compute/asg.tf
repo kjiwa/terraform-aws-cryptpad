@@ -60,7 +60,7 @@ resource "aws_autoscaling_group" "this" {
   }
 
   # The fit watchdog on the instance moves the memory floor between the
-  # memory_mib bounds and writes it with UpdateAutoScalingGroup; Terraform sets
+  # memory_mib bounds through the memory-floor function; Terraform sets
   # only the starting value.
   lifecycle {
     ignore_changes = [mixed_instances_policy[0].launch_template[0].override[0].instance_requirements[0].memory_mib[0].min]

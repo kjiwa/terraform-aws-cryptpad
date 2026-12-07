@@ -51,13 +51,13 @@ The certificate and the distribution each wait on DNS records that exist only af
 
 `memory_mib` bounds the instance's memory, not its type. The group launches the cheapest arm64 Graviton type that has at least the current floor of memory and at most `memory_mib.max`, and it starts at `memory_mib.min`. The default `{ min = 1024, max = 8192 }` spans `t4g.micro` through `t4g.large`.
 
-The fit watchdog on the instance runs every five minutes and moves the floor within the bounds, replacing the instance each time through the same drain as the other watchdogs:
+The fit watchdog on the instance runs every five minutes and decides when the floor should move within the bounds. The instance holds only `lambda:InvokeFunction` on one function: the watchdog asks keel's memory-floor function (`<name>-memory-floor`) to write the new floor into the group, then replaces the instance each time through the same drain as the other watchdogs:
 
 - Up, promptly: the CryptPad cgroup logged an out-of-memory kill, memory pressure stayed high, or use stayed above 85% of RAM. The floor doubles, capped at `memory_mib.max`.
 - Down, after 14 quiet days: every daily maximum stayed under 25% of RAM, so half the RAM would stay under half used, with no pressure and no kill. The floor halves, never below `memory_mib.min`, and only once the instance is older than `rightsize_min_uptime_hours`.
 - At the maximum: when the floor is already `memory_mib.max` and more is needed, one email names `memory_mib.max` as the setting to raise.
 
-Every move and every at-maximum notice goes to the alarms topic. The history lives on the data volume (`/var/lib/cryptpad/.fit`), so a replacement keeps it, and a resize starts a fresh window. Terraform sets only the starting floor and ignores later changes to it, so raising `memory_mib.min` does not move a running group, and a group upgraded from 0.2.x keeps its old floor of 2048 MiB until the watchdog lowers it after 14 quiet days. To start lower at once, update the group's `MemoryMiB.Min` with `aws autoscaling update-auto-scaling-group`, which replaces the instance. If the watchdog's update is refused, one email says so. Setting `CRYPTPAD_FIT_DRY_RUN=1` in the watchdog's environment makes it log what it would do and change nothing.
+Every move and every at-maximum notice goes to the alarms topic. The history lives on the data volume (`/var/lib/cryptpad/.fit`), so a replacement keeps it, and a resize starts a fresh window. Terraform sets only the starting floor and ignores later changes to it, so raising `memory_mib.min` does not move a running group, and a group upgraded from 0.2.x keeps its old floor of 2048 MiB until the watchdog lowers it after 14 quiet days. To start lower at once, update the group's `MemoryMiB.Min` with `aws autoscaling update-auto-scaling-group`, which replaces the instance. If the memory-floor function refuses or cannot be invoked, one email says so and names its log group, `/aws/lambda/<name>-memory-floor`. Setting `CRYPTPAD_FIT_DRY_RUN=1` in the watchdog's environment makes it log what it would do and change nothing.
 
 Auto Scaling on memory would add instances, which one CryptPad node cannot use, and EC2 has no in-place resize; the floor is the lever left.
 
@@ -130,5 +130,6 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 | build\_project\_name | CodeBuild project that builds the bundle, for starting a rebuild by hand. |
 | dns\_records | Records to publish at the DNS host: the certificate validation records and a CNAME from each host to the distribution. |
 | instance\_role\_arn | ARN of the instance's IAM role. |
+| launch\_url | The portal tile target: with single sign-on forced and one provider, CryptPad's login page starts SSO without a click and sends an already signed-in browser to the drive. |
 | volume\_id | ID of the data volume holding every user's data. |
 <!-- END_TF_DOCS -->

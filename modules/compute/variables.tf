@@ -93,3 +93,8 @@ variable "alarm_topic_arn" {
   description = "ARN of the SNS topic the fit watchdog publishes to. The instance may publish to this one topic."
   type        = string
 }
+
+variable "memory_floor_function_name" {
+  description = "Name of the Lambda function the fit watchdog invokes to move the memory floor. The instance may invoke this one function."
+  type        = string
+}
