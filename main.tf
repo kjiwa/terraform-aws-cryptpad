@@ -50,7 +50,7 @@ module "compute" {
   ebs_kms_key_arn            = module.data_volume.volume_kms_key_arn
   config_bucket_name         = module.app_delivery.bucket_name
   config_bucket_arn          = module.app_delivery.bucket_arn
-  config_hash                = sha256(jsonencode(local.delivery_objects))
+  config_hash                = module.app_delivery.config_hash
   user_pool_id               = var.oidc.user_pool_id
   rightsize_schedule         = var.rightsize_schedule
   rightsize_min_uptime_hours = var.rightsize_min_uptime_hours

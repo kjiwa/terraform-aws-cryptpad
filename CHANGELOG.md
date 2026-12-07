@@ -16,6 +16,8 @@ Needs a new apply; the apply replaces the instance.
 
 - With `theme_css` set and no `error_pages.theme_css`, the error pages use `theme_css`. keel v0.9.1's `error-pages` applies `--font-body`.
 - Config objects are uploaded from base64 and tracked with `source_hash`, so the first apply updates them all in place.
+- The converge script writes everything under the data volume's `customize/` as the service user.
+- The launch template is updated only after every config object is written.
 
 ## [0.7.1] - 2026-12-06
 

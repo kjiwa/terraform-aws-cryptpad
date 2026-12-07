@@ -60,13 +60,9 @@ locals {
     "sso.base.json" = jsonencode(local.sso_base)
   })
 
-  # Comments go first so a commented-out declaration is not read; the last
-  # declaration of a token wins, as in CSS.
-  theme_declarations = {
-    for declaration in regexall("--([A-Za-z0-9_-]+)\\s*:\\s*([^;{}]+);", var.theme_css == null ? "" : replace(var.theme_css, "/(?s)/\\*.*?\\*//", "")) :
-    declaration[0] => trimspace(declaration[1])...
-  }
-  theme_tokens = { for name, values in local.theme_declarations : name => values[length(values) - 1] }
+  # Comments go first so a commented-out declaration is not read.
+  theme_declarations = regexall("--([A-Za-z0-9_-]+)\\s*:\\s*([^;{}]+)", var.theme_css == null ? "" : replace(var.theme_css, "/(?s)/\\*.*?\\*//", ""))
+  theme_tokens       = { for name, values in { for d in local.theme_declarations : d[0] => trimspace(d[1])... } : name => values[length(values) - 1] }
 
   # A plain colour has one match and serves both schemes; light-dark() has two.
   theme_colors = {
@@ -103,9 +99,13 @@ locals {
     { for name, content in local.brand_files : "app/customize/${name}" => content },
   )
 
-  # The error pages name two tokens differently from theme_css.
+  # The error pages name two tokens differently, and need a focus colour.
+  error_page_aliases = join(" ", concat(
+    ["--fg: var(--text);", "--accent-fg: var(--on-accent);"],
+    contains(keys(local.theme_tokens), "focus") ? [] : ["--focus: var(--accent);"],
+  ))
   error_pages = {
     title     = var.error_pages.title
-    theme_css = var.error_pages.theme_css != null || var.theme_css == null ? var.error_pages.theme_css : "${var.theme_css}\n:root { --fg: var(--text); --accent-fg: var(--on-accent); }\n"
+    theme_css = var.error_pages.theme_css != null || var.theme_css == null ? var.error_pages.theme_css : "${var.theme_css}\n:root { ${local.error_page_aliases} }\n"
   }
 }

@@ -124,6 +124,27 @@ prune_releases() {
 
 # ---- app preparation ----
 
+# The customize directory is writable by the service, so everything inside it is
+# written as that user: a planted symlink then reaches nothing root-only.
+as_app() {
+  runuser -u "$CRYPTPAD_USER" -- "$@"
+}
+
+# $1 = destination, $2 = label; content on stdin. Replaces the file atomically
+# and only when it differs.
+install_app_file() {
+  _install_app_tmp="$1.tmp.$$"
+  as_app mkdir -p "$(dirname "$1")"
+  as_app tee "$_install_app_tmp" >/dev/null
+  if as_app cmp -s "$_install_app_tmp" "$1"; then
+    as_app rm -f "$_install_app_tmp"
+    return 0
+  fi
+  as_app chmod 0644 "$_install_app_tmp"
+  as_app mv -f "$_install_app_tmp" "$1"
+  log "Installed $2"
+}
+
 # $1 = release dir. Persistent state lives under DATA_DIR; the release only
 # carries symlinks to it.
 link_data() {
@@ -152,16 +173,15 @@ ensure_application_config() {
   _ensure_ac_src="$1/app/customize.dist/application_config.js"
   [ -f "$_ensure_ac_src" ] || fail "$_ensure_ac_src not found"
   _ensure_ac_salt="$(random_hex)"
+  _ensure_ac_staged="$OPT_DIR/.application_config.$$"
   awk -v salt="$_ensure_ac_salt" '/^[[:space:]]*return AppConfig;/ { print "    AppConfig.loginSalt = \"" salt "\";"; print "    AppConfig.disableAnonymousPadCreation = true;"; print "    AppConfig.registeredOnlyTypes = AppConfig.availablePadTypes;" } { print }' \
-    "$_ensure_ac_src" >"$_ensure_ac_dest.tmp.$$"
-  grep -q 'AppConfig.loginSalt' "$_ensure_ac_dest.tmp.$$" || {
-    rm -f "$_ensure_ac_dest.tmp.$$"
+    "$_ensure_ac_src" >"$_ensure_ac_staged"
+  grep -q 'AppConfig.loginSalt' "$_ensure_ac_staged" || {
+    rm -f "$_ensure_ac_staged"
     fail "$_ensure_ac_src has no 'return AppConfig;' to extend"
   }
-  chmod 0644 "$_ensure_ac_dest.tmp.$$"
-  chown "$CRYPTPAD_USER:$CRYPTPAD_USER" "$_ensure_ac_dest.tmp.$$"
-  mv -f "$_ensure_ac_dest.tmp.$$" "$_ensure_ac_dest"
-  log "Created application_config.js"
+  install_app_file "$_ensure_ac_dest" application_config.js <"$_ensure_ac_staged"
+  rm -f "$_ensure_ac_staged"
 }
 
 # Copies the delivered translation overrides into the data volume's customize
@@ -169,18 +189,7 @@ ensure_application_config() {
 install_translations() {
   _install_tr_src="$CONFIG_DIR/messages.js"
   [ -f "$_install_tr_src" ] || fail "$_install_tr_src not found"
-  _install_tr_dir="$DATA_DIR/customize/translations"
-  _install_tr_dest="$_install_tr_dir/messages.js"
-  mkdir -p "$_install_tr_dir"
-  chown "$CRYPTPAD_USER:$CRYPTPAD_USER" "$_install_tr_dir"
-  if [ -f "$_install_tr_dest" ] && cmp -s "$_install_tr_src" "$_install_tr_dest"; then
-    return 0
-  fi
-  cp "$_install_tr_src" "$_install_tr_dest.tmp.$$"
-  chmod 0644 "$_install_tr_dest.tmp.$$"
-  chown "$CRYPTPAD_USER:$CRYPTPAD_USER" "$_install_tr_dest.tmp.$$"
-  mv -f "$_install_tr_dest.tmp.$$" "$_install_tr_dest"
-  log "Installed translations"
+  install_app_file "$DATA_DIR/customize/translations/messages.js" translations <"$_install_tr_src"
 }
 
 # $1 = release dir. Prints, relative to the customize directory, each file the
@@ -190,9 +199,18 @@ brand_targets() {
   _brand_targets_dist="$1/app/customize.dist"
   [ -d "$_brand_targets_src" ] || return 0
   _brand_targets_less="$(cd "$_brand_targets_src" && find . -type f -name '*.less.append')"
-  if [ -n "$_brand_targets_less" ]; then
-    printf '%s\n' "$_brand_targets_less" | sed 's|^\./||; s|\.append$||'
-  fi
+  while IFS= read -r _brand_targets_name; do
+    [ -n "$_brand_targets_name" ] || continue
+    _brand_targets_name="${_brand_targets_name#./}"
+    _brand_targets_name="${_brand_targets_name%.append}"
+    if [ -f "$_brand_targets_dist/$_brand_targets_name" ]; then
+      printf '%s\n' "$_brand_targets_name"
+    else
+      log "WARNING: the release has no $_brand_targets_name; theme not applied to it" >&2
+    fi
+  done <<EOF
+$_brand_targets_less
+EOF
   for _brand_targets_name in CryptPad_logo.svg CryptPad_logo_grey.svg CryptPad_logo_hero.svg; do
     if [ -f "$_brand_targets_src/$_brand_targets_name" ]; then
       printf '%s\n' "$_brand_targets_name"
@@ -221,25 +239,28 @@ brand_targets() {
 remove_stale_brand_files() {
   _remove_stale_list="$DATA_DIR/customize/.brand-files"
   [ -f "$_remove_stale_list" ] || return 0
+  _remove_stale_names="$(as_app cat "$_remove_stale_list")"
   while IFS= read -r _remove_stale_name; do
     case "$_remove_stale_name" in
     "" | /* | *..* | application_config.js | translations/*) continue ;;
     esac
     printf '%s\n' "$1" | grep -qxF -- "$_remove_stale_name" && continue
-    rm -f "$DATA_DIR/customize/$_remove_stale_name"
+    as_app rm -f "$DATA_DIR/customize/$_remove_stale_name"
     log "Removed $_remove_stale_name"
-  done <"$_remove_stale_list"
+  done <<EOF
+$_remove_stale_names
+EOF
 }
 
 # $1 = the current targets.
 record_brand_files() {
   _record_brand_list="$DATA_DIR/customize/.brand-files"
   if [ -z "$1" ]; then
-    rm -f "$_record_brand_list"
+    as_app rm -f "$_record_brand_list"
     return 0
   fi
-  printf '%s\n' "$1" >"$_record_brand_list.tmp.$$"
-  mv -f "$_record_brand_list.tmp.$$" "$_record_brand_list"
+  printf '%s\n' "$1" | as_app tee "$_record_brand_list.tmp.$$" >/dev/null
+  as_app mv -f "$_record_brand_list.tmp.$$" "$_record_brand_list"
 }
 
 # $1 = release dir, $2 = target. A theme is the release's file followed by the
@@ -247,7 +268,6 @@ record_brand_files() {
 brand_content() {
   case "$2" in
   *.less)
-    [ -f "$1/app/customize.dist/$2" ] || fail "$1/app/customize.dist/$2 not found"
     cat "$1/app/customize.dist/$2"
     echo
     cat "$CONFIG_DIR/customize/$2.append"
@@ -260,17 +280,10 @@ brand_content() {
 
 # $1 = release dir, $2 = target.
 write_brand_file() {
-  _write_brand_dest="$DATA_DIR/customize/$2"
-  mkdir -p "$(dirname "$_write_brand_dest")"
-  brand_content "$1" "$2" >"$_write_brand_dest.tmp.$$"
-  if [ -f "$_write_brand_dest" ] && cmp -s "$_write_brand_dest.tmp.$$" "$_write_brand_dest"; then
-    rm -f "$_write_brand_dest.tmp.$$"
-    return 0
-  fi
-  chmod 0644 "$_write_brand_dest.tmp.$$"
-  chown "$CRYPTPAD_USER:$CRYPTPAD_USER" "$_write_brand_dest.tmp.$$"
-  mv -f "$_write_brand_dest.tmp.$$" "$_write_brand_dest"
-  log "Installed $2"
+  _write_brand_staged="$OPT_DIR/.brand.$$"
+  brand_content "$1" "$2" >"$_write_brand_staged"
+  install_app_file "$DATA_DIR/customize/$2" "$2" <"$_write_brand_staged"
+  rm -f "$_write_brand_staged"
 }
 
 # $1 = release dir. Runs every tick, so a new release's theme files get the
@@ -364,8 +377,8 @@ converge_release() {
   link_data "$_converge_dir"
   ensure_application_config "$_converge_dir"
   install_translations
-  render_sso
   install_brand "$_converge_dir"
+  render_sso
 
   if [ "$_converge_prev" != "$_converge_dir" ]; then
     activate_release "$_converge_dir"

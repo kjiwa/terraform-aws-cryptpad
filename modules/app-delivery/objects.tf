@@ -19,9 +19,9 @@ resource "aws_s3_object" "desired" {
   depends_on = [aws_cloudwatch_event_target.build, aws_s3_bucket_notification.this]
 }
 
-# Instance-side config and unit files, one object per map entry. source_hash
-# tracks content so an apply updates them in place; an etag would need the MD5
-# of the decoded bytes, which Terraform cannot compute for a binary file.
+# Instance-side config and unit files, one object per map entry. The etag lets a
+# plan repair an object edited in the bucket; it needs the decoded bytes, which
+# Terraform cannot read for a binary file, so source_hash covers those.
 resource "aws_s3_object" "config" {
   for_each = var.config_objects
 
@@ -29,5 +29,6 @@ resource "aws_s3_object" "config" {
   key    = "${local.config_prefix}/${each.key}"
 
   content_base64 = each.value
+  etag           = try(md5(base64decode(each.value)), null)
   source_hash    = md5(each.value)
 }

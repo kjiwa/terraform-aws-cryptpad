@@ -219,10 +219,10 @@ variable "theme_css" {
       for name in ["bg", "surface", "text", "muted", "border", "accent", "on-accent"] :
       can(regex(
         "^(#[0-9a-fA-F]{6}|light-dark\\(\\s*#[0-9a-fA-F]{6}\\s*,\\s*#[0-9a-fA-F]{6}\\s*\\))\\s*$",
-        reverse(regexall("--${name}\\s*:\\s*([^;{}]*);", replace(var.theme_css, "/(?s)/\\*.*?\\*//", "")))[0][0]
+        one(regexall("--${name}\\s*:\\s*([^;{}]*)", replace(var.theme_css, "/(?s)/\\*.*?\\*//", "")))[0]
       ))
     ])
-    error_message = "theme_css must set --bg, --surface, --text, --muted, --border, --accent and --on-accent to #rrggbb or light-dark(#rrggbb, #rrggbb), because CryptPad's colour ramp is computed from them."
+    error_message = "theme_css must set --bg, --surface, --text, --muted, --border, --accent and --on-accent exactly once, to #rrggbb or light-dark(#rrggbb, #rrggbb): CryptPad's colour ramps are computed from them, and selectors are not read."
   }
 }
 
@@ -232,7 +232,7 @@ variable "icon_svg" {
   default     = null
 
   validation {
-    condition     = !can(regex("(?i)<script|<foreignObject|\\son\\w+\\s*=", var.icon_svg))
+    condition     = !can(regex("(?i)<([\\w-]+:)?script|<foreignObject|javascript:|\\son\\w+\\s*=", var.icon_svg))
     error_message = "icon_svg must not contain scripts, foreignObject or event handlers, because it is served from the application's own origin."
   }
 }

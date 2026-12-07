@@ -423,6 +423,35 @@ run "rejects_a_theme_with_a_non_hex_token" {
   expect_failures = [var.theme_css]
 }
 
+run "rejects_a_theme_that_sets_a_token_twice" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    theme_css = ":root { --bg: #fafafa; --surface: #ffffff; --text: #111111; --muted: #666666; --border: #cccccc; --accent: #0a7d4b; --on-accent: #fffffe; } @media (prefers-color-scheme: dark) { :root { --bg: #000000; } }"
+  }
+
+  expect_failures = [var.theme_css]
+}
+
+run "theme_without_a_final_semicolon_gets_a_focus_colour" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    theme_css = ":root { --bg: #fafafa; --surface: #ffffff; --text: #111111; --muted: #666666; --border: #cccccc; --accent: #0a7d4b; --on-accent: #fffffe }"
+  }
+
+  assert {
+    condition     = strcontains(local.error_pages.theme_css, "--focus: var(--accent);")
+    error_message = "A theme without --focus gives the error pages the accent as their focus ring."
+  }
+}
+
 run "no_brand_objects_by_default" {
   command = plan
   providers = {
@@ -528,7 +557,7 @@ run "error_pages_take_the_theme_with_its_aliases" {
   }
 
   assert {
-    condition     = local.error_pages.theme_css == "${var.theme_css}\n:root { --fg: var(--text); --accent-fg: var(--on-accent); }\n" && local.error_pages.title == "Documents"
+    condition     = local.error_pages.theme_css == "${var.theme_css}\n:root { --fg: var(--text); --accent-fg: var(--on-accent); --focus: var(--accent); }\n" && local.error_pages.title == "Documents"
     error_message = "The error pages use the theme, with their own token names aliased onto it."
   }
 }
@@ -548,4 +577,17 @@ run "error_pages_theme_overrides_the_derived_one" {
     condition     = local.error_pages.theme_css == ":root{--bg:#fff}"
     error_message = "error_pages.theme_css wins over theme_css."
   }
+}
+
+run "rejects_a_namespaced_script_in_the_icon" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    icon_svg = "<svg><s:script/></svg>"
+  }
+
+  expect_failures = [var.icon_svg]
 }

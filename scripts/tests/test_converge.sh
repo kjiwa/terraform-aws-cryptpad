@@ -51,6 +51,12 @@ cat >"$WORK/bin/flock" <<'STUB'
 #!/bin/sh
 exit 0
 STUB
+cat >"$WORK/bin/runuser" <<'STUB'
+#!/bin/sh
+shift 3
+exec "$@"
+STUB
+chmod +x "$WORK/bin/runuser"
 cat >"$WORK/bin/chown" <<'STUB'
 #!/bin/sh
 exit 0
@@ -380,6 +386,18 @@ test_brand_follows_a_new_release() {
 light-brand" "$(cat "$DATA/customize/src/less2/include/colortheme.less")"
 }
 
+test_missing_upstream_theme_does_not_block_the_service() {
+  reset
+  publish one >/dev/null
+  deliver_brand
+  printf 'extra\n' >"$CONFIG/customize/src/less2/include/gone.less.append"
+  assert_eq "exit status" "exit=0" "$(converge)"
+  assert_eq "the other theme files are written" "light-one
+
+light-brand" "$(cat "$DATA/customize/src/less2/include/colortheme.less")"
+  assert_eq "nothing for the missing one" "no" "$([ -e "$DATA/customize/src/less2/include/gone.less" ] && echo yes || echo no)"
+}
+
 test_withdrawn_brand_is_removed() {
   reset
   publish one >/dev/null
@@ -412,15 +430,6 @@ test_brand_manifest_cannot_remove_other_files() {
 translations/messages.js" "$(customize_files)"
 }
 
-test_theme_without_a_bundle_file_fails() {
-  reset
-  publish one >/dev/null
-  mkdir -p "$CONFIG/customize/src/less2/include"
-  printf 'x\n' >"$CONFIG/customize/src/less2/include/absent.less.append"
-  assert_eq "exit status" "exit=1" "$(converge)"
-  assert_eq "no restart" "" "$(systemctl_calls)"
-}
-
 test_missing_pointer_fails() {
   reset
   assert_eq "exit status" "exit=1" "$(converge)"
@@ -445,9 +454,9 @@ main() {
   test_brand_is_installed
   test_brand_unchanged_keeps_the_files
   test_brand_follows_a_new_release
+  test_missing_upstream_theme_does_not_block_the_service
   test_withdrawn_brand_is_removed
   test_brand_manifest_cannot_remove_other_files
-  test_theme_without_a_bundle_file_fails
   test_missing_pointer_fails
   finish
 }
