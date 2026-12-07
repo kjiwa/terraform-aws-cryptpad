@@ -69,7 +69,7 @@ variables {
     main    = "docs.example.com"
     sandbox = "docs-sandbox.example.com"
   }
-  error_pages = {}
+  error_pages = { title = "Documents" }
 }
 
 run "one_distribution_answers_for_both_hosts" {
