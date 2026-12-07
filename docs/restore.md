@@ -94,7 +94,14 @@ The data volume has `prevent_destroy`, so Terraform cannot replace it. Swap the 
    terraform import 'module.<module>.module.data_volume.aws_ebs_volume.this' <restored-volume-id>
    ```
 
-3. Plan. The data volume may update its tags, or its size if the recovery point predates a resize, and must not be destroyed or replaced; stop if it is. The instance policy, the launch template and the backup selection move to the new volume.
+3. Plan. The data volume may update its tags, its type (a restore can create `gp2`), or its size if the recovery point predates a resize, and must not be destroyed or replaced; stop if it is. The instance policy, the launch template and the backup selection move to the new volume.
+
+   With the group at 0, a full plan fails because the distribution needs a running instance. Apply these two modules first, and plan the rest once the instance is `InService`:
+
+   ```sh
+   terraform apply -target='module.<module>.module.compute' -target='module.<module>.module.data_volume'
+   ```
+
 4. Apply. The group replaces its instance, or launches one if it is at 0, and the new one mounts the restored volume. The site is down until it converges. If the apply stops with `Provider produced inconsistent final plan` on the distribution, wait for the instance refresh to finish, then plan and apply again.
 
    ```sh
@@ -135,7 +142,14 @@ This starts from `local`; it does not cover `disabled` or `cross_region`. A volu
 
 5. [Restore the local copy](#restore-the-local-copy) from that recovery point, with the key added to the metadata.
 6. [Put the volume into service](#put-the-volume-into-service). The apply also adds the copy action and returns the group to 1.
-7. Do the checks [after a restore](#after-a-restore), but keep the old volume as the rollback until the first off-site copy job completes. Scheduled backups are copied; on-demand ones are not.
+7. Do the checks [after a restore](#after-a-restore), but keep the old volume as the rollback until the first off-site copy job completes. Scheduled backups are copied; on-demand ones are not. To copy one without waiting for the schedule:
+
+   ```sh
+   aws backup start-copy-job --region <region> --source-backup-vault-name <name>-backup \
+     --recovery-point-arn <recovery-point-arn> --lifecycle DeleteAfterDays=<days> \
+     --destination-backup-vault-arn arn:aws:backup:<backup_region>:<backup_account>:backup-vault:<name>-backup \
+     --iam-role-arn arn:aws:iam::<account>:role/<name>-backup
+   ```
 
 To abort or roll back, take the key and alias out of state, because `prevent_destroy` refuses to destroy them:
 
@@ -144,7 +158,7 @@ terraform state rm 'module.<module>.module.data_volume.aws_kms_key.data[0]' \
   'module.<module>.module.data_volume.aws_kms_alias.data[0]'
 ```
 
-Set the mode back to `local`. If state already holds the restored volume, [put the old volume into service](#put-the-volume-into-service); otherwise apply. Then delete the restored volume, the alias and the key by hand.
+Set the mode back to `local`. If state already holds the restored volume, [put the old volume into service](#put-the-volume-into-service); otherwise apply the two modules above. Then delete the restored volume, the alias and the key by hand.
 
 ## Copy back
 
