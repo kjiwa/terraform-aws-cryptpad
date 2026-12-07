@@ -11,6 +11,7 @@ TESTS_DIR="$(
 )"
 readonly TESTS_DIR
 readonly SCRIPT="$TESTS_DIR/../../build/app/instance/cryptpad-converge.sh"
+readonly LIB="$TESTS_DIR/../../build/app/instance"
 # shellcheck source=lib.sh
 . "$TESTS_DIR/lib.sh"
 
@@ -113,6 +114,40 @@ customize_files() {
   (cd "$DATA/customize" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)
 }
 
+# publish_sources NAME APP_DIR: the release files a suite patches, each holding
+# its anchors, and the translations it renames.
+publish_sources() {
+  _publish_sources_list="$(jq -r '.[] | "\(.target) \(.source)"' "$LIB/brand-patches.json")"
+  while read -r _publish_sources_target _publish_sources_file; do
+    mkdir -p "$(dirname "$2/$_publish_sources_file")"
+    {
+      printf 'upstream-%s\n' "$1"
+      jq -r --arg target "$_publish_sources_target" \
+        '.[] | select(.target == $target) | .edits[][0]' "$LIB/brand-patches.json"
+    } >"$2/$_publish_sources_file"
+  done <<EOF
+$_publish_sources_list
+EOF
+  mkdir -p "$2/www/common/translations"
+  printf '{"type":{"drive":"CryptDrive"},"user_about":"About CryptPad","admin_x":"CryptPad admin","disabledApp":"Ask the administrator of this CryptPad.","error_embeddingDisabled":"Disabled for this CryptPad instance"}\n' \
+    >"$2/www/common/translations/messages.json"
+}
+
+# deliver_suite NAME: what boot fetches for a suite.
+deliver_suite() {
+  mkdir -p "$CONFIG/customize/fonts"
+  printf '{"name":"%s","url":"https://example.com/","title":"Docs","apps":[]}\n' "$1" \
+    >"$CONFIG/customize/suite.json"
+  for _deliver_suite_f in suite.js suite.less suite-404.js fonts/mono-400.woff2; do
+    printf '%s\n' "$_deliver_suite_f" >"$CONFIG/customize/$_deliver_suite_f"
+  done
+  printf 'define([], function (Messages) {\n    return Messages;\n});\n' >"$CONFIG/messages.js"
+}
+
+instance_names() {
+  jq -r 'select(.[0] == "SET_INSTANCE_NAME") | .[1][0]' "$DATA/decrees/decree.ndjson"
+}
+
 # publish NAME: serves a bundle (node/ and app/) and points current.json at
 # it; prints the bundle's sha256.
 publish() {
@@ -128,6 +163,8 @@ const factory = (AppConfig) => {
 })();
 JS
   publish_dist "$1" "$WORK/src/app/customize.dist"
+  publish_sources "$1" "$WORK/src/app"
+  [ -z "${BROKEN_SOURCE:-}" ] || printf 'rewritten upstream\n' >"$WORK/src/app/$BROKEN_SOURCE"
   tar -czf "$STUB/get/artifacts/$1.tar.gz" -C "$WORK/src" node app
   _publish_out="$(sha256sum "$STUB/get/artifacts/$1.tar.gz")"
   _publish_sha="${_publish_out%% *}"
@@ -141,7 +178,7 @@ converge() {
   : >"$CALLS"
   _converge_status=0
   PATH="$WORK/bin:$PATH" INSTANCE_ENV="$WORK/instance.env" CONFIG_DIR="$CONFIG" \
-    OPT_DIR="$OPT" LOCK_FILE="$WORK/lock" DRAIN_MARKER="$WORK/drained" \
+    OPT_DIR="$OPT" LOCK_FILE="$WORK/lock" DRAIN_MARKER="$WORK/drained" LIB_DIR="$LIB" \
     sh "$SCRIPT" >"$WORK/out" 2>&1 || _converge_status=$?
   echo "exit=$_converge_status"
 }
@@ -430,6 +467,101 @@ test_brand_manifest_cannot_remove_other_files() {
 translations/messages.js" "$(customize_files)"
 }
 
+test_suite_is_installed() {
+  reset
+  publish one >/dev/null
+  deliver_suite example
+  assert_eq "exit status" "exit=0" "$(converge)"
+  assert_eq "no warnings" "0" "$(grep -c WARNING "$WORK/out" || true)"
+  assert_eq "files written" ".brand-files
+404.html
+application_config.js
+fonts/mono-400.woff2
+loading.js
+pages.js
+pre-loading.js
+suite-404.js
+suite.js
+suite.json
+suite.less
+translations/messages.js
+www/common/common-ui-elements.js
+www/common/toolbar.js" "$(customize_files)"
+  _dir="$DATA/customize"
+  assert_eq "patched from the release" "upstream-one" "$(head -n 1 "$_dir/www/common/toolbar.js")"
+  assert_eq "titled loading screen" "<span>Docs</span>" "$(grep -F '<span>' "$_dir/loading.js")"
+  assert_eq "suite mark replaces the app link" "\$linkContainer.append(SuiteBar.home(Common));" \
+    "$(grep -F 'linkContainer.append' "$_dir/www/common/toolbar.js" | sed 's/^ *//')"
+  assert_eq "switcher added" "1" "$(grep -c 'SuiteBar.switcher(Common)' "$_dir/www/common/toolbar.js")"
+  assert_eq "both sign-outs go to the suite" "2" "$(grep -c 'SuiteBar.signOutUrl' "$_dir/www/common/common-ui-elements.js")"
+  assert_eq "CryptDrive renamed" "1" "$(grep -c 'Messages\["type"\]\["drive"\] = "Drive";' "$_dir/translations/messages.js")"
+  assert_eq "listed key renamed" "1" "$(grep -c '"About Docs"' "$_dir/translations/messages.js")"
+  assert_eq "this server, not this title" "2" "$(grep -c 'this server' "$_dir/translations/messages.js")"
+  assert_eq "other keys kept" "0" "$(grep -c admin_x "$_dir/translations/messages.js" || true)"
+  assert_eq "instance named" "example" "$(instance_names)"
+}
+
+test_instance_name_is_set_once_and_follows_the_suite() {
+  reset
+  publish one >/dev/null
+  deliver_suite example
+  converge >/dev/null
+  assert_eq "unchanged tick" "exit=0" "$(converge)"
+  assert_eq "one decree" "example" "$(instance_names)"
+  assert_eq "no restart" "" "$(systemctl_calls)"
+  deliver_suite other
+  assert_eq "renamed tick" "exit=0" "$(converge)"
+  assert_eq "second decree" "example
+other" "$(instance_names)"
+  assert_eq "restarted to read it" "systemctl enable cryptpad.service
+systemctl restart cryptpad.service" "$(systemctl_calls)"
+}
+
+test_no_suite_changes_nothing() {
+  reset
+  publish one >/dev/null
+  assert_eq "exit status" "exit=0" "$(converge)"
+  assert_eq "no decree" "no" "$([ -e "$DATA/decrees/decree.ndjson" ] && echo yes || echo no)"
+  assert_eq "translations as delivered" "messages-one" "$(cat "$DATA/customize/translations/messages.js")"
+  assert_eq "no overrides" "application_config.js
+translations/messages.js" "$(customize_files)"
+}
+
+test_missing_anchor_keeps_the_upstream_file() {
+  reset
+  BROKEN_SOURCE=www/common/toolbar.js
+  publish one >/dev/null
+  BROKEN_SOURCE=""
+  deliver_suite example
+  assert_eq "exit status" "exit=0" "$(converge)"
+  assert_eq "logged" "1" "$(grep -c 'WARNING.*www/common/toolbar.js' "$WORK/out")"
+  assert_eq "no override" "no" "$([ -e "$DATA/customize/www/common/toolbar.js" ] && echo yes || echo no)"
+  assert_eq "the others are patched" "yes" "$([ -e "$DATA/customize/pages.js" ] && echo yes || echo no)"
+}
+
+test_missing_translations_catalogue_keeps_the_override() {
+  reset
+  BROKEN_SOURCE=www/common/translations/messages.json
+  publish one >/dev/null
+  BROKEN_SOURCE=""
+  deliver_suite example
+  assert_eq "exit status" "exit=0" "$(converge)"
+  assert_eq "logged" "1" "$(grep -c 'WARNING.*translations' "$WORK/out")"
+  assert_eq "delivered override" "$(cat "$CONFIG/messages.js")" "$(cat "$DATA/customize/translations/messages.js")"
+}
+
+test_withdrawn_suite_is_removed() {
+  reset
+  publish one >/dev/null
+  deliver_suite example
+  converge >/dev/null
+  rm -rf "$CONFIG/customize"
+  printf 'messages-one\n' >"$CONFIG/messages.js"
+  assert_eq "exit status" "exit=0" "$(converge)"
+  assert_eq "upstream again" "application_config.js
+translations/messages.js" "$(customize_files)"
+}
+
 test_missing_pointer_fails() {
   reset
   assert_eq "exit status" "exit=1" "$(converge)"
@@ -457,6 +589,12 @@ main() {
   test_missing_upstream_theme_does_not_block_the_service
   test_withdrawn_brand_is_removed
   test_brand_manifest_cannot_remove_other_files
+  test_suite_is_installed
+  test_instance_name_is_set_once_and_follows_the_suite
+  test_no_suite_changes_nothing
+  test_missing_anchor_keeps_the_upstream_file
+  test_missing_translations_catalogue_keeps_the_override
+  test_withdrawn_suite_is_removed
   test_missing_pointer_fails
   finish
 }

@@ -1,0 +1,102 @@
+[
+  {
+    "source": "customize.dist/loading.js",
+    "target": "loading.js",
+    "edits": [
+      [
+        "<span>CryptPad</span>",
+        "<span>{{title}}</span>"
+      ]
+    ]
+  },
+  {
+    "source": "customize.dist/pre-loading.js",
+    "target": "pre-loading.js",
+    "edits": [
+      [
+        "<span>CryptPad</span>",
+        "<span>{{title}}</span>"
+      ]
+    ]
+  },
+  {
+    "source": "customize.dist/pages.js",
+    "target": "pages.js",
+    "edits": [
+      [
+        "define([\n    '/common/hyperscript.js',",
+        "define([\n    '/customize/suite.js',\n    '/common/hyperscript.js',"
+      ],
+      [
+        "], function (h, Language,",
+        "], function (SuiteBar, h, Language,"
+      ],
+      [
+        "Pages.infopageFooter = function () {",
+        "Pages.infopageFooter = function () {\n        return null;"
+      ],
+      [
+        "Pages.infopageTopbar = function () {",
+        "Pages.infopageTopbar = function () {\n        document.body.classList.add('suite-page');\n        return SuiteBar.bar();"
+      ]
+    ]
+  },
+  {
+    "source": "customize.dist/404.html",
+    "target": "404.html",
+    "edits": [
+      [
+        "data-bootload=\"/customize/four-oh-four.js\"",
+        "data-bootload=\"/customize/suite-404.js\""
+      ],
+      [
+        ", maximum-scale=1, user-scalable=no",
+        ""
+      ]
+    ]
+  },
+  {
+    "source": "www/common/toolbar.js",
+    "target": "www/common/toolbar.js",
+    "edits": [
+      [
+        "define([\n    'jquery',",
+        "define([\n    '/customize/suite.js',\n    'jquery',"
+      ],
+      [
+        "], function ($, Config, ApiConfig,",
+        "], function (SuiteBar, $, Config, ApiConfig,"
+      ],
+      [
+        "$linkContainer.append($aTag);",
+        "$linkContainer.append(SuiteBar.home(Common));\n        toolbar.$top.append(SuiteBar.switcher(Common));"
+      ]
+    ]
+  },
+  {
+    "source": "www/common/common-ui-elements.js",
+    "target": "www/common/common-ui-elements.js",
+    "edits": [
+      [
+        "define([\n    'jquery',",
+        "define([\n    '/customize/suite.js',\n    'jquery',"
+      ],
+      [
+        "], function ($, Config, Broadcast,",
+        "], function (SuiteBar, $, Config, Broadcast,"
+      ],
+      [
+        "Common.gotoURL(origin + '/');",
+        "Common.gotoURL(SuiteBar.signOutUrl);"
+      ],
+      [
+        "Common.gotoURL(origin+'/');",
+        "Common.gotoURL(SuiteBar.signOutUrl);"
+      ],
+      [
+        "h('span', 'CryptPad')",
+        "h('span', '{{title}}')"
+      ]
+    ]
+  }
+]

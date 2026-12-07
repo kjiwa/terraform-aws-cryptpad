@@ -56,6 +56,7 @@ locals {
     })
     "messages.js" = templatefile("${path.module}/templates/messages.js.tftpl", {
       override_register_hint = var.sso_drive_key == "required"
+      product                = var.suite == null ? "CryptPad" : var.title
     })
     "sso.base.json" = jsonencode(local.sso_base)
   })
@@ -72,17 +73,38 @@ locals {
     }
   }
 
+  font_files = {
+    for font in var.fonts :
+    "fonts/${replace(lower(font.family), "/[^a-z0-9]+/", "-")}-${font.weight}.woff2" => font
+  }
+  font_faces = join("", [
+    for file, font in local.font_files :
+    "@font-face { font-family: \"${font.family}\"; font-weight: ${font.weight}; font-display: swap; src: url(\"/customize/${file}\") format(\"woff2\"); }\n"
+  ])
+  # The loading screen sets its own font and loads before the apps' stylesheets.
+  loading_font = contains(keys(local.theme_tokens), "font-body") ? "#cp-loading { font-family: ${local.theme_tokens["font-body"]} !important; }\n" : ""
+
   # Keyed by path under the instance's customize directory, base64 content. The
   # converge script appends each .less.append to the bundle's file.
   brand_files = merge(
     {
       for file, scheme in { "colortheme.less" = "light", "colortheme-dark.less" = "dark" } :
       "src/less2/include/${file}.append" => base64encode(templatefile("${path.module}/templates/colortheme.less.tftpl", {
-        scheme = scheme
-        color  = local.theme_colors[scheme]
-        font   = lookup(local.theme_tokens, "font-body", null)
+        scheme  = scheme
+        color   = local.theme_colors[scheme]
+        focus   = try(element(regexall("#[0-9a-fA-F]{6}", local.theme_tokens["focus"]), scheme == "light" ? 0 : 1), local.theme_colors[scheme]["accent"])
+        font    = lookup(local.theme_tokens, "font-body", null)
+        display = lookup(local.theme_tokens, "font-display", null)
+        radius  = lookup(local.theme_tokens, "radius", null)
       })) if var.theme_css != null
     },
+    {
+      for file, content in {
+        "font.less"    = local.font_faces
+        "loading.less" = "${local.font_faces}${local.loading_font}"
+      } : "src/less2/include/${file}.append" => base64encode(content) if content != ""
+    },
+    { for file, font in local.font_files : file => font.woff2_base64 },
     {
       for file in ["CryptPad_logo.svg", "CryptPad_logo_grey.svg", "CryptPad_logo_hero.svg"] :
       file => base64encode(var.icon_svg) if var.icon_svg != null
@@ -91,21 +113,49 @@ locals {
       for type in ["png", "ico"] :
       "favicon.${type}" => var.favicon["${type}_base64"] if var.favicon != null
     },
+    {
+      for file in fileset("${path.module}/build/app/customize", "*") :
+      file => filebase64("${path.module}/build/app/customize/${file}") if var.suite != null
+    },
+    {
+      for file in ["suite.json"] :
+      file => base64encode(jsonencode(merge(var.suite, { title = var.title }))) if var.suite != null
+    },
   )
 
-  # Base64 because the favicons are not UTF-8.
+  # Base64 because the favicons and fonts are not UTF-8.
   delivery_objects = merge(
     { for name, content in local.config_objects : name => base64encode(content) },
     { for name, content in local.brand_files : "app/customize/${name}" => content },
   )
 
-  # The error pages name two tokens differently, and need a focus colour.
-  error_page_aliases = join(" ", concat(
-    ["--fg: var(--text);", "--accent-fg: var(--on-accent);"],
-    contains(keys(local.theme_tokens), "focus") ? [] : ["--focus: var(--accent);"],
-  ))
+  home_url = try(var.suite.url, null)
+  # The suite app served on this host, which the switchers mark as current.
+  current_app = try([for app in var.suite.apps : app.name if split("/", app.url)[2] == var.hosts.main][0], null)
+
   error_pages = {
-    title     = var.error_pages.title
-    theme_css = var.error_pages.theme_css != null || var.theme_css == null ? var.error_pages.theme_css : "${var.theme_css}\n:root { ${local.error_page_aliases} }\n"
+    title = coalesce(var.error_pages.title, var.title)
+    # The pages need --focus, which theme_css may leave out and may replace.
+    theme_css   = var.error_pages.theme_css != null || var.theme_css == null ? var.error_pages.theme_css : "${var.theme_css}\n:where(:root) { --focus: var(--accent); }\n"
+    suite       = var.suite
+    current_app = local.current_app
+    icon_svg    = var.icon_svg
+    fonts       = var.fonts
+  }
+
+  # The status page's token names, with theme_css values passed through, so
+  # light-dark() still follows the visitor's scheme.
+  status_theme = {
+    for token, name in {
+      "surface"      = "bg"
+      "card"         = "surface"
+      "on-surface"   = "text"
+      "muted"        = "muted"
+      "border"       = "border"
+      "secondary"    = "accent"
+      "on-secondary" = "on-accent"
+      "chart-1"      = "accent"
+      "font"         = "font-body"
+    } : token => local.theme_tokens[name] if contains(keys(local.theme_tokens), name)
   }
 }

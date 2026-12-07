@@ -2,6 +2,30 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.9.0] - 2026-12-07
+
+Needs a new apply; the apply replaces the instance.
+
+### Added
+
+- `suite` (`name`, `url`, `apps`): CryptPad reads as one app of a suite.
+  - The toolbar and the sign-in, password and not-found pages show the icon and suite name, linked to `url`, and an app switcher. In the toolbar they replace CryptPad's drive link. Footers are gone from CryptPad's information pages.
+  - Toolbar and drive buttons take the suite's secondary style, and the drive's New its primary one.
+  - Log out lands on `<url>#/sign-out`.
+  - A browser that asks the main host for `/`, `/index.html`, `/features.html` or `/contact.html` is redirected to `url` by a CloudFront function. A client that asks for no HTML, such as the uptime probe, still reaches CryptPad.
+  - The instance is named after the suite, through the decree the admin panel writes.
+  - "CryptDrive" reads "Drive" and "CryptPad" reads `title` on the loading screens and in the English strings people meet.
+- `title` (default `Docs`): the application's name.
+- `fonts`: web fonts CryptPad, the error pages and the status page serve and declare.
+- The error and status pages take the suite bar, icon, fonts and `theme_css` colours.
+
+### Changed
+
+- Donation buttons and the donation popup are off (`removeDonateButton`).
+- The error pages and the status page are titled after `title`, so "Documents" becomes "Docs".
+- keel v0.10.2's `error-pages` reads `--text` and `--on-accent`. A caller of `error_pages.theme_css` renames `--fg` to `--text` and `--accent-fg` to `--on-accent`.
+- `terraform-aws-status-page` v0.14.1 serves the status page.
+
 ## [0.8.0] - 2026-12-06
 
 Needs a new apply; the apply replaces the instance.

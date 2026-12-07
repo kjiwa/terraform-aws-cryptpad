@@ -3,11 +3,16 @@
 // reliability view only.
 window.STATUS_CONFIG = {
   pathPrefix: '/_status',
-  title: 'Documents status',
+  title: ${jsonencode(title)},
   authHeader: 'X-Status-Token',
   getToken: function () {
     return null;
   },
   signInUrl: null,
   disabledPanels: [],
+  suite: ${jsonencode(suite)},
+  current_app: ${jsonencode(current_app)},
+  theme: function () {
+    return { scheme: null, primary: null, tokens: ${jsonencode(tokens)} };
+  },
 };

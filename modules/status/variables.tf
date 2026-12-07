@@ -38,3 +38,44 @@ variable "icon_svg" {
   type        = string
   default     = null
 }
+
+variable "title" {
+  description = "Name of the application the page reports on."
+  type        = string
+  default     = "Docs"
+}
+
+variable "suite" {
+  description = "Suite bar above the page: the suite's name, home url and apps. Null shows no bar."
+  type = object({
+    name = string
+    url  = string
+    apps = optional(list(object({
+      name = string
+      url  = string
+    })), [])
+  })
+  default = null
+}
+
+variable "current_app" {
+  description = "Name of the suite app the page belongs to, which the bar marks as current."
+  type        = string
+  default     = null
+}
+
+variable "theme" {
+  description = "Status page token values by token name; empty keeps the page's own."
+  type        = map(string)
+  default     = {}
+}
+
+variable "fonts" {
+  description = "Web fonts served under /_status/fonts/ and declared on the page."
+  type = list(object({
+    family       = string
+    weight       = number
+    woff2_base64 = string
+  }))
+  default = []
+}

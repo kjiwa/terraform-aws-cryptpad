@@ -337,8 +337,8 @@ run "error_pages_default_to_a_neutral_title" {
   }
 
   assert {
-    condition     = var.error_pages.title == "Documents" && var.error_pages.theme_css == null
-    error_message = "Without error_pages the pages are titled Documents and use the bundled theme."
+    condition     = local.error_pages.title == "Docs" && local.error_pages.theme_css == null
+    error_message = "Without error_pages the pages take the title and use the bundled theme."
   }
 }
 
@@ -354,8 +354,8 @@ run "error_pages_accept_a_partial_object" {
   }
 
   assert {
-    condition     = var.error_pages.title == "Documents" && var.error_pages.theme_css == ":root{--bg:#fff}"
-    error_message = "An omitted title keeps the default, and theme_css is accepted."
+    condition     = local.error_pages.title == "Docs" && local.error_pages.theme_css == ":root{--bg:#fff}"
+    error_message = "An omitted title follows title, and theme_css is accepted."
   }
 }
 
@@ -546,7 +546,7 @@ run "rejects_a_favicon_that_is_not_base64" {
   expect_failures = [var.favicon]
 }
 
-run "error_pages_take_the_theme_with_its_aliases" {
+run "error_pages_take_the_theme" {
   command = plan
   providers = {
     aws           = aws
@@ -557,8 +557,8 @@ run "error_pages_take_the_theme_with_its_aliases" {
   }
 
   assert {
-    condition     = local.error_pages.theme_css == "${var.theme_css}\n:root { --fg: var(--text); --accent-fg: var(--on-accent); --focus: var(--accent); }\n" && local.error_pages.title == "Documents"
-    error_message = "The error pages use the theme, with their own token names aliased onto it."
+    condition     = local.error_pages.theme_css == "${var.theme_css}\n:where(:root) { --focus: var(--accent); }\n" && local.error_pages.title == "Docs"
+    error_message = "The error pages use the theme, then a focus colour with no specificity, so the theme keeps its own."
   }
 }
 
@@ -590,4 +590,204 @@ run "rejects_a_namespaced_script_in_the_icon" {
   }
 
   expect_failures = [var.icon_svg]
+}
+
+run "without_a_suite_nothing_is_renamed_or_redirected" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = local.home_url == null && local.error_pages.suite == null && local.error_pages.current_app == null
+    error_message = "Without a suite there is no redirect and no bar."
+  }
+  assert {
+    condition     = length([for key in keys(local.delivery_objects) : key if startswith(key, "app/customize/")]) == 0 && strcontains(local.config_objects["messages.js"], "Choose a CryptPad password")
+    error_message = "Without a suite CryptPad keeps its own names and pages."
+  }
+  assert {
+    condition     = strcontains(local.config_objects["config.js"], "removeDonateButton: true")
+    error_message = "Donation buttons and the donation popup are always off."
+  }
+}
+
+run "suite_files_are_delivered" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    suite = {
+      name = "example"
+      url  = "https://example.com/"
+      apps = [
+        { name = "Docs", url = "https://docs.example.com/login/" },
+        { name = "Mail", url = "https://mail.example.com/" },
+      ]
+    }
+    theme_css = ":root { --bg: light-dark(#fafafa, #101010); --surface: light-dark(#ffffff, #1a1a1a); --text: light-dark(#111111, #eeeeee); --muted: light-dark(#666666, #999999); --border: light-dark(#cccccc, #333333); --accent: light-dark(#0a7d4b, #3ddc91); --on-accent: light-dark(#fffffe, #000001); --font-body: \"Mono\", monospace; }"
+    fonts     = [{ family = "Plex Mono", weight = 400, woff2_base64 = "d09GMgABAAA=" }]
+  }
+
+  assert {
+    condition     = jsondecode(base64decode(local.delivery_objects["app/customize/suite.json"])) == { name = "example", url = "https://example.com/", title = "Docs", apps = [{ name = "Docs", url = "https://docs.example.com/login/" }, { name = "Mail", url = "https://mail.example.com/" }] }
+    error_message = "suite.json carries the suite and the title to the pages and the converge script."
+  }
+  assert {
+    condition     = alltrue([for name in ["suite.js", "suite.less", "suite-404.js"] : contains(keys(local.delivery_objects), "app/customize/${name}")])
+    error_message = "The bar, its styles and the not-found page ship with the suite."
+  }
+  assert {
+    condition     = alltrue([for name in ["brand-patches.json", "brand-patch.jq", "brand-messages.jq"] : contains(keys(local.config_objects), "instance/${name}")])
+    error_message = "The converge script needs its patch list and filters."
+  }
+  assert {
+    condition     = strcontains(local.config_objects["messages.js"], "Choose a Docs password")
+    error_message = "The registration hint names the product by title."
+  }
+  assert {
+    condition     = local.home_url == "https://example.com/"
+    error_message = "The root redirects to the suite home."
+  }
+}
+
+run "suite_reaches_the_error_and_status_pages" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    suite = {
+      name = "example"
+      url  = "https://example.com/"
+      apps = [
+        { name = "Docs", url = "https://docs.example.com/login/" },
+        { name = "Mail", url = "https://mail.example.com/" },
+      ]
+    }
+    theme_css = ":root { --bg: light-dark(#fafafa, #101010); --surface: light-dark(#ffffff, #1a1a1a); --text: light-dark(#111111, #eeeeee); --muted: light-dark(#666666, #999999); --border: light-dark(#cccccc, #333333); --accent: light-dark(#0a7d4b, #3ddc91); --on-accent: light-dark(#fffffe, #000001); --font-body: \"Mono\", monospace; }"
+    fonts     = [{ family = "Plex Mono", weight = 400, woff2_base64 = "d09GMgABAAA=" }]
+  }
+
+  assert {
+    condition     = local.error_pages.suite.name == "example" && local.error_pages.current_app == "Docs" && length(local.error_pages.fonts) == 1
+    error_message = "The error pages show the bar with the app on this host marked current."
+  }
+  assert {
+    condition     = local.status_theme.surface == "light-dark(#fafafa, #101010)" && local.status_theme.card == "light-dark(#ffffff, #1a1a1a)" && local.status_theme["on-surface"] == "light-dark(#111111, #eeeeee)" && local.status_theme.secondary == "light-dark(#0a7d4b, #3ddc91)" && local.status_theme.font == "\"Mono\", monospace"
+    error_message = "The status page takes its tokens from theme_css."
+  }
+}
+
+run "fonts_are_served_and_declared" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    suite = {
+      name = "example"
+      url  = "https://example.com/"
+      apps = [
+        { name = "Docs", url = "https://docs.example.com/login/" },
+        { name = "Mail", url = "https://mail.example.com/" },
+      ]
+    }
+    theme_css = ":root { --bg: light-dark(#fafafa, #101010); --surface: light-dark(#ffffff, #1a1a1a); --text: light-dark(#111111, #eeeeee); --muted: light-dark(#666666, #999999); --border: light-dark(#cccccc, #333333); --accent: light-dark(#0a7d4b, #3ddc91); --on-accent: light-dark(#fffffe, #000001); --font-body: \"Mono\", monospace; }"
+    fonts     = [{ family = "Plex Mono", weight = 400, woff2_base64 = "d09GMgABAAA=" }]
+  }
+
+  assert {
+    condition     = local.delivery_objects["app/customize/fonts/plex-mono-400.woff2"] == "d09GMgABAAA="
+    error_message = "Font files are delivered byte for byte."
+  }
+  assert {
+    condition     = alltrue([for name in ["font", "loading"] : strcontains(base64decode(local.delivery_objects["app/customize/src/less2/include/${name}.less.append"]), "url(\"/customize/fonts/plex-mono-400.woff2\")")])
+    error_message = "Apps and the loading screen declare each face."
+  }
+  assert {
+    condition     = strcontains(base64decode(local.delivery_objects["app/customize/src/less2/include/loading.less.append"]), "font-family: \"Mono\", monospace !important;")
+    error_message = "The loading screen uses the theme font."
+  }
+  assert {
+    condition     = strcontains(base64decode(local.delivery_objects["app/customize/src/less2/include/colortheme-dark.less.append"]), "@suite_surface: #1a1a1a;")
+    error_message = "The bar takes its colours from the theme."
+  }
+}
+
+run "rejects_a_plaintext_suite_url" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    suite = { name = "example", url = "http://example.com/" }
+  }
+
+  expect_failures = [var.suite]
+}
+
+run "rejects_a_fragment_in_the_suite_home" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    suite = { name = "example", url = "https://example.com/#home" }
+  }
+
+  expect_failures = [var.suite]
+}
+
+run "rejects_a_title_with_markup" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    title = "<b>Docs</b>"
+  }
+
+  expect_failures = [var.title]
+}
+
+run "rejects_a_font_family_with_a_quote" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    fonts = [{ family = "a\"b", weight = 400, woff2_base64 = "AAAA" }]
+  }
+
+  expect_failures = [var.fonts]
+}
+
+run "rejects_a_suite_home_on_the_documents_host" {
+  command = plan
+
+  variables {
+    suite = { name = "example", url = "https://docs.example.com/", apps = [{ name = "Docs", url = "https://docs.example.com/login/" }] }
+  }
+
+  expect_failures = [var.suite]
+}
+
+run "rejects_a_suite_with_no_way_back_to_the_documents" {
+  command = plan
+
+  variables {
+    suite = { name = "example", url = "https://example.com/", apps = [{ name = "Mail", url = "https://mail.example.com/" }] }
+  }
+
+  expect_failures = [var.suite]
 }

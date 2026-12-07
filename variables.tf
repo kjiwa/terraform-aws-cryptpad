@@ -201,16 +201,94 @@ variable "enforce_mfa" {
 }
 
 variable "error_pages" {
-  description = "Title and optional stylesheet (theme_css) of the 502, 503 and 504 pages CloudFront serves while the instance is down."
+  description = "Title and optional stylesheet (theme_css) of the 502, 503 and 504 pages CloudFront serves while the instance is down. An omitted title follows title."
   type = object({
-    title     = optional(string, "Documents")
+    title     = optional(string)
     theme_css = optional(string)
   })
   default = {}
 }
 
+variable "title" {
+  description = "Name of this application, on the error and status pages and, with a suite, in place of CryptPad's."
+  type        = string
+  default     = "Docs"
+
+  validation {
+    condition     = can(regex("^[^<>&\"'`$\\\\{}\\n]{1,40}$", var.title))
+    error_message = "title must be 1 to 40 characters without markup, quotes, backslashes, braces or $, because it is written into pages and scripts."
+  }
+}
+
+variable "suite" {
+  description = "Suite CryptPad belongs to (object): its name, its home url, and the apps listed after Home in the order given; every url is an https:// URL and the home url has no #. It adds the app switcher, names the instance, sends sign-out and the root to the home url and replaces CryptPad's names. null keeps CryptPad as it ships."
+  type = object({
+    name = string
+    url  = string
+    apps = optional(list(object({
+      name = string
+      url  = string
+    })), [])
+  })
+  default = null
+
+  validation {
+    condition = var.suite == null || try(alltrue([
+      can(regex("^https://[^/\\s#][^\\s#]*$", var.suite.url)),
+      alltrue([for url in var.suite.apps[*].url : can(regex("^https://[^/\\s]\\S*$", url))]),
+    ]), false)
+    error_message = "Every suite url must be an https:// URL and the home url must have no #, because a path stays inside CryptPad and sign-out appends its own fragment."
+  }
+
+  validation {
+    condition     = var.suite == null || try(split("/", var.suite.url)[2] != var.hosts.main, false)
+    error_message = "The suite home url must be on another host than hosts.main, because that host's root redirects to it."
+  }
+
+  validation {
+    condition     = var.suite == null || try(anytrue([for url in var.suite.apps[*].url : startswith(url, "https://${var.hosts.main}/login/") || startswith(url, "https://${var.hosts.main}/drive/")]), false)
+    error_message = "One suite app must point at /login/ or /drive/ on hosts.main, because the toolbar's way back to the documents is that switcher entry."
+  }
+
+  validation {
+    condition     = var.suite == null || try(alltrue([for name in concat([var.suite.name], var.suite.apps[*].name) : length(name) > 0]), false)
+    error_message = "The suite and every app in it need a name, because the bar shows it."
+  }
+}
+
+variable "fonts" {
+  description = "Web fonts CryptPad, the error pages and the status page serve and declare (list of objects); theme_css names the families it uses."
+  type = list(object({
+    family       = string
+    weight       = number
+    woff2_base64 = string
+  }))
+  default  = []
+  nullable = false
+
+  validation {
+    condition     = alltrue([for font in var.fonts : can(regex("^[A-Za-z0-9 ._-]{1,40}$", font.family))])
+    error_message = "Every fonts family must be 1 to 40 letters, digits, spaces, dots, underscores and hyphens, because it is written into a stylesheet and a file name."
+  }
+
+  validation {
+    condition     = alltrue([for font in var.fonts : contains([100, 200, 300, 400, 500, 600, 700, 800, 900], font.weight)])
+    error_message = "Every fonts weight must be a multiple of 100 from 100 to 900, because each file declares one static weight."
+  }
+
+  validation {
+    condition     = alltrue([for font in var.fonts : can(regex("^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$", font.woff2_base64)) && length(font.woff2_base64) > 0])
+    error_message = "Every fonts woff2_base64 must be non-empty valid base64, because it is uploaded as the file's bytes."
+  }
+
+  validation {
+    condition     = length(distinct([for font in var.fonts : "${replace(lower(font.family), "/[^a-z0-9]+/", "-")}-${font.weight}"])) == length(var.fonts)
+    error_message = "No two fonts entries may share a family and weight, because they would be served from the same file."
+  }
+}
+
 variable "theme_css" {
-  description = "Stylesheet whose :root colour tokens, and optional --font-body, restyle CryptPad and the error pages. Null keeps the stock themes."
+  description = "Stylesheet whose :root colour tokens, and optional --font-body, --font-display, --focus and --radius, restyle CryptPad, the error pages and the status page. Null keeps the stock themes."
   type        = string
   default     = null
 
@@ -227,12 +305,12 @@ variable "theme_css" {
 }
 
 variable "icon_svg" {
-  description = "SVG markup for the CryptPad logos and the status page icon. Null keeps the stock ones."
+  description = "SVG markup for the CryptPad logos, the suite bar and the error and status page icons. Null keeps the stock ones."
   type        = string
   default     = null
 
   validation {
-    condition     = !can(regex("(?i)<([\\w-]+:)?script|<foreignObject|javascript:|\\son\\w+\\s*=", var.icon_svg))
+    condition     = var.icon_svg == null || !can(regex("(?i)<([\\w.-]+:)?(script|foreignObject)|javascript:|\\son\\w+\\s*=", var.icon_svg))
     error_message = "icon_svg must not contain scripts, foreignObject or event handlers, because it is served from the application's own origin."
   }
 }
