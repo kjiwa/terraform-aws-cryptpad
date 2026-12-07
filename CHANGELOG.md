@@ -2,6 +2,15 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.5.0] - 2026-12-06
+
+Needs a new apply. A change to the delivered config replaces the instance, and the default behaviour is unchanged.
+
+### Added
+
+- `sso_drive_key`: `required` (default), `optional` or `off`, mapped to the plugin's `cpPassword` and `forceCpPassword`. `off` leaves the drive key with a per-account seed the server can read; see the README's security model.
+- `messages.js`, a CryptPad translation override installed to `customize/translations/` by the converge tick without a restart. In `required` mode it replaces the registration hint, which otherwise says the password is optional while the form rejects an empty one. Boot fetches it with the other config objects.
+
 ## [0.4.0] - 2026-12-06
 
 Needs a new apply: it creates keel's memory-floor Lambda, its role and log group, and changes the instance role and launch template, which replaces the instance. No input changes are breaking.

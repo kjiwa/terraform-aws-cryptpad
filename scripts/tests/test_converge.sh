@@ -76,6 +76,7 @@ reset() {
   printf '{"enabled":true,"list":[{"name":"cognito","client_id":"cid","client_secret":""}]}\n' \
     >"$CONFIG/sso.base.json"
   printf 'secret-one\n' >"$STUB/secret"
+  printf 'messages-one\n' >"$CONFIG/messages.js"
 }
 
 # publish NAME: serves a bundle (node/ and app/) and points current.json at
@@ -257,6 +258,45 @@ test_drain_marker_leaves_the_unit_alone() {
   assert_eq ".release not recorded" "no" "$([ -e "$DATA/.release" ] && echo yes || echo no)"
 }
 
+test_translations_are_installed() {
+  reset
+  publish one >/dev/null
+  assert_eq "exit status" "exit=0" "$(converge)"
+  _file="$DATA/customize/translations/messages.js"
+  assert_eq "content" "messages-one" "$(cat "$_file")"
+  assert_eq "file mode" "$_file" "$(find "$DATA/customize/translations" -name messages.js -perm 644)"
+}
+
+test_translations_unchanged_keep_the_file() {
+  reset
+  publish one >/dev/null
+  converge >/dev/null
+  _file="$DATA/customize/translations/messages.js"
+  _inode="$(ls -i "$_file")"
+  assert_eq "exit status" "exit=0" "$(converge)"
+  assert_eq "same file" "$_inode" "$(ls -i "$_file")"
+  assert_eq "no restart" "" "$(systemctl_calls)"
+}
+
+test_translations_follow_the_source_without_a_restart() {
+  reset
+  publish one >/dev/null
+  converge >/dev/null
+  printf 'messages-two\n' >"$CONFIG/messages.js"
+  assert_eq "exit status" "exit=0" "$(converge)"
+  assert_eq "content" "messages-two" "$(cat "$DATA/customize/translations/messages.js")"
+  assert_eq "no restart" "" "$(systemctl_calls)"
+  assert_eq "no leftovers" "messages.js" "$(ls "$DATA/customize/translations")"
+}
+
+test_missing_translations_source_fails() {
+  reset
+  publish one >/dev/null
+  rm -f "$CONFIG/messages.js"
+  assert_eq "exit status" "exit=1" "$(converge)"
+  assert_eq "no restart" "" "$(systemctl_calls)"
+}
+
 test_missing_pointer_fails() {
   reset
   assert_eq "exit status" "exit=1" "$(converge)"
@@ -274,6 +314,10 @@ main() {
   test_restart_only_on_change
   test_previous_release_is_kept
   test_drain_marker_leaves_the_unit_alone
+  test_translations_are_installed
+  test_translations_unchanged_keep_the_file
+  test_translations_follow_the_source_without_a_restart
+  test_missing_translations_source_fails
   test_missing_pointer_fails
   finish
 }

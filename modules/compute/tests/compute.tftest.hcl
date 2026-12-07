@@ -275,6 +275,15 @@ run "kms_grants_target_the_cmk" {
   }
 }
 
+run "user_data_fetches_every_delivered_config_object" {
+  command = plan
+
+  assert {
+    condition     = strcontains(base64decode(aws_launch_template.this["arm64"].user_data), "infra.js config.js messages.js sso.base.json")
+    error_message = "Boot must fetch each top-level config object, including the translation override."
+  }
+}
+
 run "user_data_writes_instance_env" {
   command = plan
 

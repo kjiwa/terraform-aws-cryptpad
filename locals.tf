@@ -20,13 +20,19 @@ locals {
     },
   )
 
+  sso_drive_key_flags = {
+    required = { cpPassword = true, forceCpPassword = true }
+    optional = { cpPassword = true, forceCpPassword = false }
+    off      = { cpPassword = false, forceCpPassword = false }
+  }
+
   # The OIDC client secret is not rendered: the converge script reads it from
   # Cognito and adds it to sso.base.json to produce the plugin's sso.js.
   sso_base = {
     enabled         = true
     enforced        = true
-    cpPassword      = true
-    forceCpPassword = true
+    cpPassword      = local.sso_drive_key_flags[var.sso_drive_key].cpPassword
+    forceCpPassword = local.sso_drive_key_flags[var.sso_drive_key].forceCpPassword
     list = [{
       name           = var.oidc.provider_name
       type           = "oidc"
@@ -47,6 +53,9 @@ locals {
       data_dir    = local.data_dir
       enforce_mfa = var.enforce_mfa
       admin_keys  = var.admin_keys
+    })
+    "messages.js" = templatefile("${path.module}/templates/messages.js.tftpl", {
+      override_register_hint = var.sso_drive_key == "required"
     })
     "sso.base.json" = jsonencode(local.sso_base)
   })
