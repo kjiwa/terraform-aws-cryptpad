@@ -17,7 +17,7 @@ The module has no provider, backend or DNS zone. The caller passes both AWS prov
 
 CryptPad encrypts documents in the browser, so the server stores only ciphertext. Sign-in through an identity provider alone would weaken that, so `sso_password` chooses how the drive key is derived:
 
-- `required` (the default): every account has a CryptPad password of its own that feeds the drive's key derivation, so the server holds nothing that opens a drive. Cost: a second credential per person, and a forgotten CryptPad password cannot be recovered by an administrator, only from a backup the person saved. The module replaces the registration hint to say so.
+- `required` (the default): every account has a CryptPad password of its own that feeds the drive's key derivation, so the server holds nothing that opens a drive. Cost: a second credential per person, and a forgotten CryptPad password cannot be recovered by an administrator, only from a backup the person saved. The module replaces the English registration hint to say so; other languages keep CryptPad's stock text.
 - `optional`: the sign-in form offers a CryptPad password and accepts an empty one.
 - `off`: sign-in through the identity provider alone. The plugin then stores a per-account seed that the server can read and returns at every login, so the instance operator, anyone with access to its volume, snapshots or backups, and anyone who can sign in as the user can open the drive.
 
