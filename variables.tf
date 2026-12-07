@@ -199,3 +199,12 @@ variable "enforce_mfa" {
   type        = bool
   default     = false
 }
+
+variable "error_pages" {
+  description = "Title and optional stylesheet (theme_css) of the 502, 503 and 504 pages CloudFront serves while the instance is down."
+  type = object({
+    title     = optional(string, "Documents")
+    theme_css = optional(string)
+  })
+  default = {}
+}

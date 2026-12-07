@@ -71,6 +71,8 @@ module "edge" {
   hosts     = var.hosts
   http_port = local.app_port
 
+  error_pages = var.error_pages
+
   # CloudFront rejects a VPC origin that targets no real instance. The group's
   # id is unknown until it exists, so on the first apply the edge waits for it
   # to launch one.

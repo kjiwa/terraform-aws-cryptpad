@@ -32,3 +32,11 @@ variable "vpc_origin_generation" {
   type        = number
   default     = 1
 }
+
+variable "error_pages" {
+  description = "Title and optional stylesheet of the 502, 503 and 504 pages CloudFront serves while the instance is down."
+  type = object({
+    title     = string
+    theme_css = optional(string)
+  })
+}

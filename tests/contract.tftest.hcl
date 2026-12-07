@@ -2,6 +2,12 @@ mock_provider "aws" {
   mock_data "aws_caller_identity" {
     defaults = { account_id = "123456789012" }
   }
+  mock_data "aws_instances" {
+    defaults = { ids = ["i-0123456789abcdef0"] }
+  }
+  mock_data "aws_instance" {
+    defaults = { private_dns = "ip-10-0-1-23.ca-central-1.compute.internal" }
+  }
   mock_data "aws_partition" {
     defaults = { partition = "aws" }
   }
@@ -320,5 +326,35 @@ run "launch_url_is_the_login_page_of_the_main_host" {
   assert {
     condition     = output.launch_url == "https://docs.example.com/login/"
     error_message = "launch_url must be the main host's /login/ page."
+  }
+}
+
+run "error_pages_default_to_a_neutral_title" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = var.error_pages.title == "Documents" && var.error_pages.theme_css == null
+    error_message = "Without error_pages the pages are titled Documents and use the bundled theme."
+  }
+}
+
+run "error_pages_accept_a_partial_object" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  variables {
+    error_pages = { theme_css = ":root{--bg:#fff}" }
+  }
+
+  assert {
+    condition     = var.error_pages.title == "Documents" && var.error_pages.theme_css == ":root{--bg:#fff}"
+    error_message = "An omitted title keeps the default, and theme_css is accepted."
   }
 }

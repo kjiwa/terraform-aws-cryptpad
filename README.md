@@ -7,7 +7,8 @@ Terraform module for self-hosting [CryptPad](https://cryptpad.org/), an end-to-e
 - An IPv6-only VPC with no NAT gateway. The instance has no public address and no inbound path except CloudFront's VPC origin and an EC2 Instance Connect Endpoint for break-glass SSH.
 - One instance in an Auto Scaling group of one, on Spot unless `spot_enabled` is false. Amazon Linux 2023 on Graviton, kept current by the keel `ami-updater`.
 - A CloudFront distribution with one ACM certificate for the main and the sandbox hostname. CloudFront adds HSTS and nothing else: CryptPad's server sets its own CSP and cross-origin headers, and tells the two hostnames apart by the `Host` header, which the distribution forwards untouched.
-- keel's `vpc-origin-repoint`: the VPC origin, and a Lambda that repoints it at the replacement instance after every Spot reclaim or refresh.
+- keel's `vpc-origin-repoint`: the VPC origin, and a Lambda that repoints it at the replacement instance after every Spot reclaim or refresh. The Lambda rewrites only the VPC origin's domain name and id, so Terraform owns the rest of the distribution and reads the origin's domain from the running instance.
+- keel's `error-pages`: a private S3 origin that serves a static page for 502, 503 and 504, with the real status kept. A Spot reclaim, a refresh or a restart shows the page, with a "Try again" link and a refresh, instead of a bare 504. The pages replace every 502, 503 and 504 the distribution returns, including the application's own. `error_pages` sets the title and an optional stylesheet.
 - An encrypted EBS data volume with an AWS Backup plan (keel `data-volume`). Every user's encrypted data lives there.
 - A CodeBuild project that bundles CryptPad, the `cryptpad/sso` plugin and a Node.js runtime and publishes them to S3. The instance polls S3 and installs the release itself, so it needs no route to GitHub.
 
@@ -50,7 +51,7 @@ See [examples/minimal](examples/minimal). The identity provider needs a confiden
 The certificate and the distribution each wait on DNS records that exist only after the step before.
 
 1. Apply `module.edge.aws_acm_certificate.this`, then publish the validation records. A targeted apply does not write outputs, so read them with `aws acm describe-certificate --region us-east-1`.
-2. Apply everything. The edge waits for the Auto Scaling group to launch an instance, because CloudFront rejects a VPC origin with no real target. S3 may not have started delivering event notifications when the first build source is written, so if `aws codebuild list-builds-for-project --project-name <build_project_name>` is empty, start one with `aws codebuild start-build`. The instance installs the release at its next converge tick, within five minutes of the build finishing.
+2. Apply everything. The edge waits for the Auto Scaling group to launch an instance, because CloudFront rejects a VPC origin with no real target. A plan with no running instance fails on the edge's instance lookup, with a message to wait for the group to launch one and apply again; it also fails during a Spot replacement, until the new instance runs. S3 may not have started delivering event notifications when the first build source is written, so if `aws codebuild list-builds-for-project --project-name <build_project_name>` is empty, start one with `aws codebuild start-build`. The instance installs the release at its next converge tick, within five minutes of the build finishing.
 3. Publish the two host CNAMEs from `dns_records`.
 
 ## Sizing
@@ -121,6 +122,7 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 | data\_volume\_size\_gib | Size in GiB of the encrypted EBS volume holding every user's data. It cannot shrink, and growing it is an online operation. | `number` | `10` | no |
 | data\_volume\_snapshot\_id | Snapshot to create the data volume from, for restoring a backup. Null creates an empty volume. | `string` | `null` | no |
 | enforce\_mfa | Ask every user for a TOTP code at login, through CryptPad's mandatory two-factor setting. Whether it applies to sign-ins through the identity provider is unverified, so leave it off unless a test shows it does. | `bool` | `false` | no |
+| error\_pages | Title and optional stylesheet (theme\_css) of the 502, 503 and 504 pages CloudFront serves while the instance is down. | ```object({ title = optional(string, "Documents") theme_css = optional(string) })``` | `{}` | no |
 | memory\_mib | Bounds in MiB on the instance's memory, each a power of two. The group launches the cheapest arm64 Graviton type with at least the current floor, and the fit watchdog moves the floor between min and max as measured memory use demands, replacing the instance each time. The default spans t4g.micro to t4g.large. | ```object({ min = number max = number })``` | ```{ "max": 8192, "min": 1024 }``` | no |
 | name | Prefix for resource names, and the Project tag value the instance, its IAM conditions and the repoint Lambda key on. | `string` | `"cryptpad"` | no |
 | rightsize\_min\_uptime\_hours | Minimum instance uptime before the rightsize watchdog may force a replacement, which bounds churn. | `number` | `3` | no |
