@@ -45,6 +45,22 @@
 @cp_creation-button-fg: ${color["on-accent"]};
 @cp_usergrid-selected-fg: ${color["on-accent"]};
 
+// The suite bar and gate card, whose defaults are in customize/suite.less.
+@suite_bg: ${color["bg"]};
+@suite_surface: ${color["surface"]};
+@suite_text: ${color["text"]};
+@suite_muted: ${color["muted"]};
+@suite_border: ${color["border"]};
+@suite_accent: ${color["accent"]};
+@suite_on-accent: ${color["on-accent"]};
+@suite_focus: ${focus};
+%{ if display != null ~}
+@suite_display: ${display};
+%{ endif ~}
+%{ if radius != null ~}
+@suite_radius: ${radius};
+%{ endif ~}
+
 // One accent for every app instead of a hue each.
 @colortheme_apps: {
     default: @cryptpad_color_brand;

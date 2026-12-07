@@ -72,6 +72,7 @@ module "edge" {
   http_port = local.app_port
 
   error_pages      = local.error_pages
+  home_url         = local.home_url
   status_origins   = module.status.origins
   status_behaviors = module.status.behaviors
 
@@ -108,6 +109,11 @@ module "status" {
   spot_interruptions_log_group = module.monitoring.spot_interruptions_log_group_name
   spot_enabled                 = var.spot_enabled
   icon_svg                     = var.icon_svg
+  fonts                        = var.fonts
+  title                        = var.title
+  suite                        = var.suite
+  current_app                  = local.current_app
+  theme                        = local.status_theme
 }
 
 # Not with ami_id: a pin is the operator's, so nothing may move it.

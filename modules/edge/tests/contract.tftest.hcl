@@ -245,3 +245,36 @@ run "no_distribution_without_a_running_instance" {
 
   expect_failures = [data.aws_instance.app]
 }
+
+run "root_is_not_redirected_without_a_home_url" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = length(aws_cloudfront_function.home_redirect) == 0 && length(aws_cloudfront_distribution.this.default_cache_behavior[0].function_association) == 0
+    error_message = "Without home_url the default behavior runs no function."
+  }
+}
+
+run "home_url_redirects_from_the_default_behavior_only" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    home_url = "https://example.com/"
+  }
+
+  assert {
+    condition     = strcontains(aws_cloudfront_function.home_redirect[0].code, "var HOST = \"docs.example.com\";") && strcontains(aws_cloudfront_function.home_redirect[0].code, "var HOME_URL = \"https://example.com/\";")
+    error_message = "The function knows the main host and the home url."
+  }
+  assert {
+    condition     = one(aws_cloudfront_distribution.this.default_cache_behavior[0].function_association).event_type == "viewer-request" && length(aws_cloudfront_distribution.this.ordered_cache_behavior[2].function_association) == 0
+    error_message = "The redirect runs on viewer requests of the default behavior, and the other behaviors keep their own."
+  }
+}

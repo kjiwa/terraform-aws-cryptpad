@@ -1,0 +1,417 @@
+// The suite bar, the gate card and the toolbar and information page sizes that
+// match them. The defaults precede the import so that a theme replaces them.
+@suite_bg: @cp_static-bg;
+@suite_surface: @cp_toolbar-bg;
+@suite_text: @cryptpad_text_col;
+@suite_muted: @cryptpad_text_col;
+@suite_border: @cryptpad_color_grey_500;
+@suite_accent: @cryptpad_color_brand;
+@suite_on-accent: @cp_buttons-primary-text;
+@suite_focus: @cryptpad_color_brand;
+@suite_display: @colortheme_font;
+@suite_radius: .5rem;
+
+@import (reference) "/customize/src/less2/include/colortheme-all.less";
+
+@space-1: .25rem;
+@space-2: .5rem;
+@space-3: 1rem;
+@space-4: 1.5rem;
+@text-sm: .875rem;
+@text-md: 1rem;
+@text-lg: 1.25rem;
+@text-xl: 1.5rem;
+@target: 2.75rem;
+@bar: 3.5rem;
+@mark: 1.75rem;
+@gate-width: 26rem;
+@menu-width: 13rem;
+@fold: ~"(max-width: 39.99rem)";
+// CryptPad's own breakpoint for its compact toolbar.
+@compact: ~"screen and (max-width: 600px), screen and (max-height: 500px)";
+
+.suite-focus() {
+    &:focus-visible {
+        outline: 3px solid @suite_focus;
+        outline-offset: 2px;
+    }
+}
+
+.suite-ellipsis() {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+html body .suite-bar {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: @space-2;
+    box-sizing: border-box;
+    width: 100%;
+    height: @bar;
+    padding: 0 @space-3;
+    border-bottom: 1px solid @suite_border;
+    background: @suite_surface;
+    font-size: @text-md;
+    line-height: 1.5;
+
+    a.suite-home {
+        display: inline-flex;
+        align-items: center;
+        gap: @space-2;
+        min-width: @target;
+        min-height: @target;
+        color: @suite_text;
+        font-family: @suite_display;
+        font-weight: 700;
+        text-decoration: none;
+        .suite-focus();
+    }
+    .suite-mark {
+        flex: none;
+        width: @mark;
+        height: @mark;
+        margin: 0;
+    }
+    .suite-name {
+        .suite-ellipsis();
+    }
+    .suite-switcher {
+        margin-left: @space-3;
+    }
+}
+
+// Hidden from sight only: the link keeps its name.
+@media (max-width: 23.99rem) {
+    html body .suite-bar .suite-name {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+    }
+}
+
+html body .suite-switcher {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    font-size: @text-md;
+    line-height: 1.5;
+    white-space: nowrap;
+
+    ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+    .suite-links {
+        display: flex;
+        gap: @space-3;
+        li {
+            display: flex;
+        }
+    }
+    a.suite-navlink {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        min-width: @target;
+        height: @target;
+        padding: 0 @space-1;
+        border-bottom: 3px solid transparent;
+        border-radius: 0;
+        color: @suite_text;
+        text-decoration: none;
+        transform: none;
+        .suite-focus();
+        &[aria-current] {
+            border-bottom-color: @suite_accent;
+            font-weight: 700;
+        }
+    }
+    .suite-menu {
+        position: relative;
+        display: none;
+        summary {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-sizing: border-box;
+            max-width: @menu-width;
+            min-width: @target;
+            height: @target;
+            padding: 0 @space-3;
+            border: 1px solid @suite_border;
+            border-radius: @suite_radius;
+            color: @suite_text;
+            list-style: none;
+            cursor: pointer;
+            .suite-focus();
+            &::-webkit-details-marker {
+                display: none;
+            }
+            &::after {
+                content: "";
+                flex: none;
+                margin: .3em 0 0 @space-2;
+                border: .3em solid transparent;
+                border-top-color: currentColor;
+            }
+            span {
+                .suite-ellipsis();
+            }
+        }
+    }
+    .suite-menu-list {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        z-index: 100000;
+        box-sizing: border-box;
+        width: @menu-width;
+        margin-top: @space-1;
+        padding: @space-1;
+        border: 1px solid @suite_border;
+        border-radius: @suite_radius;
+        background: @suite_surface;
+    }
+    a.suite-menu-item {
+        display: flex;
+        align-items: center;
+        min-height: @target;
+        padding: 0 @space-3;
+        color: @suite_text;
+        text-decoration: none;
+        transform: none;
+        .suite-focus();
+        &:hover {
+            background: @suite_bg;
+        }
+        &[aria-current] {
+            box-shadow: inset 3px 0 0 @suite_accent;
+            font-weight: 700;
+        }
+    }
+}
+
+// Forced colors paint a transparent border, which would underline every link.
+@media (forced-colors: active) {
+    html body .suite-switcher a.suite-navlink {
+        border-bottom-color: Canvas;
+        &[aria-current] {
+            border-bottom-color: Highlight;
+        }
+    }
+}
+
+@media @fold {
+    html body .suite-switcher {
+        .suite-links {
+            display: none;
+        }
+        .suite-menu {
+            display: block;
+        }
+    }
+}
+
+// Gate card: not found, and the sign-in and password pages.
+html body.suite-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    margin: 0;
+    background: @suite_bg !important;
+    color: @suite_text;
+    font-family: @colortheme_font;
+    font-size: @text-md;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+
+    .suite-main {
+        display: flex;
+        flex: 1;
+        padding: @space-4 @space-3;
+    }
+    .suite-gate {
+        box-sizing: border-box;
+        width: ~"min(100%, @{gate-width})";
+        margin: auto;
+        padding: @space-4;
+        border: 1px solid @suite_border;
+        border-radius: @suite_radius;
+        background: @suite_surface;
+
+        h1 {
+            margin: 0 0 @space-2;
+            font-family: @suite_display;
+            font-size: @text-xl;
+        }
+    }
+    .suite-lede {
+        margin: 0 0 @space-4;
+        color: @suite_muted;
+    }
+    a.suite-primary {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        min-height: @target;
+        padding: 0 @space-4;
+        border-radius: @suite_radius;
+        background: @suite_accent;
+        color: @suite_on-accent;
+        text-decoration: none;
+        .suite-focus();
+        &:hover {
+            background: mix(@suite_accent, @suite_text, 85%);
+        }
+    }
+    .suite-note {
+        margin: @space-2 0 -@space-2;
+        font-size: @text-sm;
+        a {
+            display: inline-flex;
+            align-items: center;
+            min-height: @target;
+            color: @suite_accent;
+            .suite-focus();
+        }
+    }
+}
+
+html body.html.cp-page-login, html body.html.cp-page-ssoauth, html body.html.cp-page-register {
+    background: @suite_bg;
+
+    #cp-main {
+        min-height: 100vh;
+        & > .cp-container {
+            flex: none;
+            box-sizing: border-box;
+            width: ~"min(100% - 2rem, @{gate-width})";
+            min-height: 0;
+            margin: auto;
+            padding: @space-4;
+            border: 1px solid @suite_border;
+            border-radius: @suite_radius;
+            background: @suite_surface;
+
+            .row {
+                display: block;
+                margin: 0;
+            }
+            [class*="col-"] {
+                max-width: 100%;
+                padding: 0;
+            }
+            [class*="col-md-3"]:empty {
+                display: none;
+            }
+            .form-group {
+                margin: 0;
+                padding: 0;
+                background: transparent;
+                box-shadow: none;
+            }
+            .cp-page-title h1 {
+                margin: 0 0 @space-3;
+                font-family: @suite_display;
+                font-size: @text-xl;
+                text-align: left;
+            }
+            a#register {
+                display: inline-flex;
+                align-items: center;
+                min-height: @target;
+            }
+            input.form-control, button.login, .cp-login-sso button, form button {
+                min-height: @target;
+                border-radius: @suite_radius;
+            }
+        }
+    }
+}
+
+// The toolbar takes the bar's height, surface and rule.
+html body .cp-toolbar-userlist-drawer + .cp-toolbar-top, html body .cp-toolbar-top {
+    box-sizing: content-box;
+    background: @suite_surface;
+    border-bottom: 1px solid @suite_border;
+
+    .suite-switcher {
+        order: 2;
+        flex: none;
+        margin: 0 @space-2;
+    }
+}
+
+@media screen and (min-width: 601px) and (min-height: 501px) {
+    html body .cp-toolbar-top {
+        height: @bar;
+
+        .cp-toolbar-top-filler, .cp-toolbar-user {
+            height: @bar;
+            line-height: @bar;
+        }
+        .cp-toolbar-link, .cp-toolbar-user .cp-toolbar-notifications, .cp-toolbar-user .cp-toolbar-maintenance {
+            width: @bar;
+            height: @bar;
+            line-height: @bar;
+        }
+        .cp-toolbar-link a.cp-toolbar-link-logo svg {
+            width: @mark;
+            height: @mark;
+        }
+        .cp-toolbar-user .cp-toolbar-user-dropdown {
+            height: @bar;
+            width: @bar;
+            button {
+                height: @bar;
+                width: @bar;
+            }
+        }
+        .cp-toolbar-user {
+            button.cp-notifications-bell, button.cp-maintenance-wrench {
+                width: @target;
+                height: @target;
+                margin: (@bar - @target) / 2 0;
+                svg {
+                    width: @space-4;
+                    height: @space-4;
+                }
+            }
+            .cp-toolbar-user-dropdown > button {
+                .cp-dropdown-button-title, .cp-avatar-default {
+                    font-size: @text-lg;
+                }
+            }
+        }
+        .cp-toolbar-title {
+            .cp-toolbar-title-value {
+                font-size: @text-lg;
+            }
+            .cp-toolbar-title-readonly {
+                font-size: @text-md;
+            }
+        }
+    }
+}
+
+@media @compact {
+    html body .cp-toolbar-top {
+        height: auto;
+        min-height: @target;
+        align-items: center;
+
+        .suite-switcher {
+            margin: 0 @space-1;
+        }
+    }
+}

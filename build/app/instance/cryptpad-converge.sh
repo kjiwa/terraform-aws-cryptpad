@@ -3,11 +3,11 @@
 # Spot replacement converges itself. Every tick, under an exclusive lock:
 # fetch the release pointer (current.json); if it names a release that is not
 # installed, download, verify and extract it beside the previous one; prepare
-# the app (persistent data links, application_config.js, translations, sso.js,
-# brand); switch
+# the app (persistent data links, application_config.js, translations, brand,
+# instance name, sso.js); switch
 # /opt/cryptpad/current atomically; restart cryptpad.service only when the
-# release or the rendered sso.js changed, or start it if it is not running
-# (cryptpad.service is never enabled by boot). Any failure exits non-zero with
+# release, the instance name or the rendered sso.js changed, or start it if it
+# is not running (cryptpad.service is never enabled by boot). Any failure exits non-zero with
 # the previous release still live; DATA_DIR/.release is written last, so a
 # half-applied tick is retried whole.
 #
@@ -18,6 +18,8 @@ set -eu
 readonly INSTANCE_ENV="${INSTANCE_ENV:-/etc/cryptpad/instance.env}"
 readonly CONFIG_DIR="${CONFIG_DIR:-/etc/cryptpad}"
 readonly OPT_DIR="${OPT_DIR:-/opt/cryptpad}"
+# Where boot stages the delivered instance files.
+readonly LIB_DIR="${LIB_DIR:-/usr/local/lib/cryptpad}"
 readonly LOCK_FILE="${LOCK_FILE:-/run/cryptpad-converge.lock}"
 readonly ARTIFACT_PREFIX="artifacts"
 readonly CRYPTPAD_USER="cryptpad"
@@ -26,10 +28,13 @@ readonly SERVICE="cryptpad.service"
 readonly DATA_SUBDIRS="datastore data block blob customize"
 readonly CURRENT_LINK="$OPT_DIR/current"
 readonly SSO_FILE="$CONFIG_DIR/sso.js"
+readonly SUITE_FILE="$CONFIG_DIR/customize/suite.json"
 
-# Set when the release or sso.js changed in this tick; drives the restart.
+# Set when the release, sso.js or the instance name changed in this tick;
+# drives the restart.
 RELEASE_CHANGED=0
 SSO_CHANGED=0
+NAME_CHANGED=0
 
 AWS_USE_DUALSTACK_ENDPOINT=true
 export AWS_USE_DUALSTACK_ENDPOINT
@@ -184,12 +189,61 @@ ensure_application_config() {
   rm -f "$_ensure_ac_staged"
 }
 
-# Copies the delivered translation overrides into the data volume's customize
-# directory. The browser fetches them, so a change needs no restart.
+suite_title() {
+  jq -er '.title' "$SUITE_FILE"
+}
+
+# $1 = release dir. Prints the delivered override with the release's English
+# strings renamed to the suite's.
+renamed_translations() {
+  _renamed_title="$(suite_title)" || return 1
+  jq -j --arg title "$_renamed_title" --rawfile source "$CONFIG_DIR/messages.js" \
+    -f "$LIB_DIR/brand-messages.jq" "$1/app/www/common/translations/messages.json"
+}
+
+# $1 = release dir. Writes the translation override into the data volume's
+# customize directory. The browser fetches it, so a change needs no restart.
 install_translations() {
   _install_tr_src="$CONFIG_DIR/messages.js"
   [ -f "$_install_tr_src" ] || fail "$_install_tr_src not found"
+  _install_tr_staged="$OPT_DIR/.messages.$$"
+  if [ -f "$SUITE_FILE" ]; then
+    if renamed_translations "$1" >"$_install_tr_staged"; then
+      _install_tr_src="$_install_tr_staged"
+    else
+      log "WARNING: could not rename the release's translations; they keep CryptPad's names"
+    fi
+  fi
   install_app_file "$DATA_DIR/customize/translations/messages.js" translations <"$_install_tr_src"
+  rm -f "$_install_tr_staged"
+}
+
+# $1 = release dir, $2 = target. Prints the release's file with the edits the
+# patch list holds for the target; fails when an anchor is gone.
+patched_content() {
+  _patched_source="$(jq -er --arg target "$2" '.[] | select(.target == $target) | .source' \
+    "$LIB_DIR/brand-patches.json")" || return 1
+  _patched_title="$(suite_title)" || return 1
+  jq -j --arg target "$2" --arg title "$_patched_title" --rawfile source "$1/app/$_patched_source" \
+    -f "$LIB_DIR/brand-patch.jq" "$LIB_DIR/brand-patches.json"
+}
+
+# $1 = release dir. Prints the suite's files and each release file that still
+# takes its patch.
+suite_targets() {
+  [ -f "$SUITE_FILE" ] || return 0
+  printf '%s\n' suite.json suite.js suite.less suite-404.js
+  _suite_targets_names="$(jq -r '.[].target' "$LIB_DIR/brand-patches.json")" ||
+    fail "could not read brand-patches.json"
+  while IFS= read -r _suite_targets_name; do
+    if patched_content "$1" "$_suite_targets_name" >/dev/null; then
+      printf '%s\n' "$_suite_targets_name"
+    else
+      log "WARNING: cannot patch $_suite_targets_name; the release's own file stays" >&2
+    fi
+  done <<EOF
+$_suite_targets_names
+EOF
 }
 
 # $1 = release dir. Prints, relative to the customize directory, each file the
@@ -211,6 +265,12 @@ brand_targets() {
   done <<EOF
 $_brand_targets_less
 EOF
+  suite_targets "$1"
+  for _brand_targets_file in "$_brand_targets_src"/fonts/*.woff2; do
+    if [ -f "$_brand_targets_file" ]; then
+      printf '%s\n' "${_brand_targets_file#"$_brand_targets_src"/}"
+    fi
+  done
   for _brand_targets_name in CryptPad_logo.svg CryptPad_logo_grey.svg CryptPad_logo_hero.svg; do
     if [ -f "$_brand_targets_src/$_brand_targets_name" ]; then
       printf '%s\n' "$_brand_targets_name"
@@ -263,19 +323,23 @@ record_brand_files() {
   as_app mv -f "$_record_brand_list.tmp.$$" "$_record_brand_list"
 }
 
-# $1 = release dir, $2 = target. A theme is the release's file followed by the
-# delivered additions; anything else is a delivered file.
+# $1 = release dir, $2 = target. A stylesheet with additions is the release's
+# file followed by them; then come delivered files, favicons under the
+# release's names and patched release files.
 brand_content() {
-  case "$2" in
-  *.less)
+  if [ -f "$CONFIG_DIR/customize/$2.append" ]; then
     cat "$1/app/customize.dist/$2"
     echo
     cat "$CONFIG_DIR/customize/$2.append"
-    ;;
-  *.svg) cat "$CONFIG_DIR/customize/$2" ;;
-  *.png) cat "$CONFIG_DIR/customize/favicon.png" ;;
-  *.ico) cat "$CONFIG_DIR/customize/favicon.ico" ;;
-  esac
+  elif [ -f "$CONFIG_DIR/customize/$2" ]; then
+    cat "$CONFIG_DIR/customize/$2"
+  else
+    case "$2" in
+    *.png) cat "$CONFIG_DIR/customize/favicon.png" ;;
+    *.ico) cat "$CONFIG_DIR/customize/favicon.ico" ;;
+    *) patched_content "$1" "$2" ;;
+    esac
+  fi
 }
 
 # $1 = release dir, $2 = target.
@@ -299,6 +363,27 @@ install_brand() {
   done <<EOF
 $_install_brand_targets
 EOF
+}
+
+# Names the instance after the suite with the decree the admin panel writes,
+# which the server reads when it starts.
+set_instance_name() {
+  [ -f "$SUITE_FILE" ] || return 0
+  _set_name="$(jq -er '.name' "$SUITE_FILE")" || fail "suite.json has no name"
+  _set_name_file="$DATA_DIR/decrees/decree.ndjson"
+  _set_name_all=""
+  if [ -f "$_set_name_file" ]; then
+    _set_name_all="$(jq -Rr 'fromjson? | select(.[0] == "SET_INSTANCE_NAME") | .[1][0]' \
+      "$_set_name_file")" || fail "could not read $_set_name_file"
+  fi
+  _set_name_last="$(printf '%s\n' "$_set_name_all" | tail -n 1)"
+  [ "$_set_name_last" = "$_set_name" ] && return 0
+  _set_name_line="$(jq -cn --arg name "$_set_name" \
+    '["SET_INSTANCE_NAME", [$name], "", (now * 1000 | floor)]')" || fail "could not build the decree"
+  as_app mkdir -p "$DATA_DIR/decrees"
+  printf '%s\n' "$_set_name_line" | as_app tee -a "$_set_name_file" >/dev/null
+  NAME_CHANGED=1
+  log "Set the instance name"
 }
 
 # Fetches the app client's secret. Stdout only; never logged.
@@ -341,7 +426,7 @@ render_sso() {
 # ---- service ----
 
 apply_service_state() {
-  if [ "$RELEASE_CHANGED" -eq 1 ] || [ "$SSO_CHANGED" -eq 1 ]; then
+  if [ "$RELEASE_CHANGED" -eq 1 ] || [ "$SSO_CHANGED" -eq 1 ] || [ "$NAME_CHANGED" -eq 1 ]; then
     log "Changes applied; restarting $SERVICE."
     systemctl enable "$SERVICE"
     systemctl restart "$SERVICE"
@@ -376,8 +461,9 @@ converge_release() {
   fi
   link_data "$_converge_dir"
   ensure_application_config "$_converge_dir"
-  install_translations
+  install_translations "$_converge_dir"
   install_brand "$_converge_dir"
+  set_instance_name
   render_sso
 
   if [ "$_converge_prev" != "$_converge_dir" ]; then

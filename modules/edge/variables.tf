@@ -34,11 +34,32 @@ variable "vpc_origin_generation" {
 }
 
 variable "error_pages" {
-  description = "Title and optional stylesheet of the 502, 503 and 504 pages CloudFront serves while the instance is down."
+  description = "Title, stylesheet, suite bar, icon and fonts of the 502, 503 and 504 pages CloudFront serves while the instance is down, as keel's error-pages module takes them."
   type = object({
     title     = string
     theme_css = optional(string)
+    suite = optional(object({
+      name = string
+      url  = string
+      apps = optional(list(object({
+        name = string
+        url  = string
+      })), [])
+    }))
+    current_app = optional(string)
+    icon_svg    = optional(string)
+    fonts = optional(list(object({
+      family       = string
+      weight       = number
+      woff2_base64 = string
+    })), [])
   })
+}
+
+variable "home_url" {
+  description = "URL browsers are sent to from the main host's root and information pages; null serves CryptPad's own."
+  type        = string
+  default     = null
 }
 
 variable "status_origins" {

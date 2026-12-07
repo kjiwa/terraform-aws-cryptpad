@@ -72,6 +72,14 @@ resource "aws_cloudfront_distribution" "this" {
     origin_request_policy_id = "216adef6-5c7f-47e4-b989-5492eafa07d3"
 
     response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
+
+    dynamic "function_association" {
+      for_each = aws_cloudfront_function.home_redirect[*].arn
+      content {
+        event_type   = "viewer-request"
+        function_arn = function_association.value
+      }
+    }
   }
 
   ordered_cache_behavior {

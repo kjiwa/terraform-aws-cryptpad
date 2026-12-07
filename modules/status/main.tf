@@ -3,8 +3,17 @@
 # only: uptime, incidents, changes and Spot warnings, with instance detail
 # redacted. It works while CryptPad is down. The root attaches the origins and
 # behaviors outputs to the distribution in modules/edge.
+locals {
+  config_js = templatefile("${path.module}/config.js.tftpl", {
+    title       = "${var.title} status"
+    suite       = var.suite
+    current_app = var.current_app
+    tokens      = var.theme
+  })
+}
+
 module "core" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=33bc7732ec1bf9600567c9ab28d8daf1fd7f7d33" # v0.13.1
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=636c4b87a50ea42b8fb62b3f5a496f2867e179b2" # v0.14.1
 
   name_prefix      = var.name
   path_prefix      = "/_status"
@@ -25,6 +34,7 @@ module "core" {
   reserved_concurrency = -1
 
   plugin_dir = "${path.module}/plugin"
-  config_js  = file("${path.module}/config.js")
+  config_js  = local.config_js
   icon_svg   = var.icon_svg
+  fonts      = var.fonts
 }

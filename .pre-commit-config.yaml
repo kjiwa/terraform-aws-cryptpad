@@ -45,7 +45,13 @@ repos:
         entry: sh scripts/tests/run.sh
         language: system
         pass_filenames: false
-        files: ^(scripts|build)/
+        files: ^(scripts|build|modules/edge/functions)/
+      - id: brand-anchors
+        name: CryptPad patches apply to the pinned release
+        entry: sh scripts/check-brand-anchors.sh
+        language: system
+        pass_filenames: false
+        files: ^(build/app/instance/brand-|variables\.tf$)
       - id: keel-drift
         name: vendored keel scripts match their tag
         entry: sh scripts/check-keel-drift.sh

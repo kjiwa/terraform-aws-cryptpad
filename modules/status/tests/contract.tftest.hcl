@@ -42,3 +42,31 @@ run "shell_and_function_url_are_the_two_origins" {
     error_message = "The shell bucket and the Function URL are the only origins, and only the Function URL is custom."
   }
 }
+
+run "config_names_the_page_after_the_title" {
+  command = plan
+
+  assert {
+    condition     = strcontains(local.config_js, "title: \"Docs status\"") && strcontains(local.config_js, "suite: null")
+    error_message = "Without a suite the page is titled and shows no bar."
+  }
+}
+
+run "fonts_add_their_paths" {
+  command = plan
+  variables {
+    fonts       = [{ family = "Plex Mono", weight = 400, woff2_base64 = "d09GMgABAAA=" }]
+    suite       = { name = "example", url = "https://example.com/", apps = [{ name = "Docs", url = "https://docs.example.com/" }] }
+    current_app = "Docs"
+    theme       = { surface = "#fafafa" }
+  }
+
+  assert {
+    condition     = toset([for b in output.behaviors : b.path_pattern]) == toset(["/_status", "/_status/", "/_status/config.js", "/_status/icon.svg", "/_status/fonts/plex-mono-400.woff2", "/_status/data", "/_status/series", "/_status/public"])
+    error_message = "Each font is one more exact path."
+  }
+  assert {
+    condition     = strcontains(local.config_js, "current_app: \"Docs\"") && strcontains(local.config_js, "\"surface\":\"#fafafa\"") && strcontains(local.config_js, "\"url\":\"https://example.com/\"")
+    error_message = "The config carries the suite and the theme tokens."
+  }
+}
