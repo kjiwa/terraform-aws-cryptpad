@@ -31,6 +31,7 @@ echo "aws $*" >>"$CALLS"
 [ -z "${AWS_FAIL:-}" ] || case "$*" in *"$AWS_FAIL"*) exit 1 ;; esac
 case "$*" in
 *describe-auto-scaling-groups*) cat "$POLICY_FILE" ;;
+*"lambda invoke"*) echo "${FUNCTION_ERROR:-None}" ;;
 esac
 STUB
 cat >"$WORK/bin/keel-memory-fit-check" <<'STUB'
@@ -48,8 +49,6 @@ esac
 STUB
 chmod +x "$WORK/bin/aws" "$WORK/bin/keel-memory-fit-check" "$WORK/bin/curl"
 
-# The describe output carries the launch template's name and id; update takes
-# one of them only.
 cat >"$WORK/policy.json" <<'JSON'
 {"LaunchTemplate":{"LaunchTemplateSpecification":{"LaunchTemplateId":"lt-1","LaunchTemplateName":"cp-1","Version":"3"},"Overrides":[{"InstanceRequirements":{"VCpuCount":{"Min":1},"MemoryMiB":{"Min":1024,"Max":8192},"CpuManufacturers":["amazon-web-services"]},"LaunchTemplateSpecification":{"LaunchTemplateId":"lt-1","LaunchTemplateName":"cp-1","Version":"3"}}]},"InstancesDistribution":{"OnDemandBaseCapacity":0}}
 JSON
@@ -58,6 +57,7 @@ printf '4000.12 100.00\n' >"$WORK/uptime"
 
 readonly FULL_ENV='REGION=eu-west-1
 ASG_NAME=cryptpad-prod
+MEMORY_FLOOR_FUNCTION=cryptpad-memory-floor
 MEMORY_MIB_MIN=1024
 MEMORY_MIB_MAX=8192
 ALARM_TOPIC_ARN=arn:aws:sns:eu-west-1:test:alarms
@@ -85,10 +85,9 @@ readonly TERMINATE="systemctl stop cryptpad
 sync
 aws ec2 terminate-instances --instance-ids i-0123456789abcdef0 --region eu-west-1"
 
-# $1 = new floor. The policy update the watchdog must send.
-update_call() {
-  printf '%s' "aws autoscaling update-auto-scaling-group --region eu-west-1 --auto-scaling-group-name cryptpad-prod --mixed-instances-policy "
-  printf '%s\n' "{\"LaunchTemplate\":{\"LaunchTemplateSpecification\":{\"LaunchTemplateId\":\"lt-1\",\"Version\":\"3\"},\"Overrides\":[{\"InstanceRequirements\":{\"VCpuCount\":{\"Min\":1},\"MemoryMiB\":{\"Min\":$1,\"Max\":8192},\"CpuManufacturers\":[\"amazon-web-services\"]},\"LaunchTemplateSpecification\":{\"LaunchTemplateId\":\"lt-1\",\"Version\":\"3\"}}]},\"InstancesDistribution\":{\"OnDemandBaseCapacity\":0}}"
+# $1 = new floor. The invoke the watchdog must send.
+invoke_call() {
+  printf '%s\n' "aws lambda invoke --region eu-west-1 --function-name cryptpad-memory-floor --cli-binary-format raw-in-base64-out --payload {\"floor\":$1} --query FunctionError --output text /dev/null"
 }
 
 # $1 = verdict word, $2 = old floor, $3 = new floor.
@@ -122,7 +121,7 @@ test_up_moves_the_floor_notifies_drains_and_terminates() {
   assert_eq "exit status" "exit=0" "$(run_script "$FULL_ENV" 'up 2048')"
   assert_eq "call order" "$DESCRIBE
 $CHECK
-$(update_call 2048)
+$(invoke_call 2048)
 $(publish_call up 1024 2048)
 $TERMINATE" "$(cat "$CALLS")"
   assert_eq "samples dropped" "no" "$([ -e "$WORK/state/samples" ] && echo yes || echo no)"
@@ -141,7 +140,7 @@ test_down_after_the_window_acts() {
   assert_eq "exit status" "exit=0" "$(run_script "$FULL_ENV" 'down 512')"
   assert_eq "call order" "$DESCRIBE
 $CHECK
-$(update_call 512)
+$(invoke_call 512)
 $(publish_call down 1024 512)
 $TERMINATE" "$(cat "$CALLS")"
 }
@@ -150,7 +149,7 @@ test_at_max_publishes_once_per_episode() {
   reset_state
   assert_eq "exit status" "exit=0" "$(run_script "$FULL_ENV" at-max)"
   assert_eq "first tick publishes" "1" "$(grep -c 'sns publish.*memory_mib.max' "$CALLS")"
-  assert_eq "nothing else runs" "0" "$(grep -c 'update-auto-scaling-group\|terminate' "$CALLS")"
+  assert_eq "nothing else runs" "0" "$(grep -c 'lambda\|terminate' "$CALLS")"
   assert_eq "second tick" "exit=0" "$(run_script "$FULL_ENV" at-max)"
   assert_eq "second tick is quiet" "0" "$(grep -c 'sns publish' "$CALLS")"
   assert_eq "episode ends" "exit=0" "$(run_script "$FULL_ENV" stay)"
@@ -171,13 +170,20 @@ test_failing_aws_read_stays_and_fails() {
   assert_eq "no check, no action" "aws autoscaling describe-auto-scaling-groups --region eu-west-1 --auto-scaling-group-names cryptpad-prod --query AutoScalingGroups[0].MixedInstancesPolicy --output json" "$(cat "$CALLS")"
 }
 
-test_failing_update_does_not_drain() {
+test_refused_invoke_does_not_drain() {
   reset_state
-  assert_eq "exit status" "exit=1" "$(run_script "$FULL_ENV" 'up 2048' AWS_FAIL=update-auto-scaling-group)"
+  assert_eq "exit status" "exit=1" "$(run_script "$FULL_ENV" 'up 2048' FUNCTION_ERROR=Unhandled)"
   assert_eq "no drain or terminate" "0" "$(grep -c 'systemctl\|terminate' "$CALLS")"
-  assert_eq "the refusal is announced" "1" "$(grep -c 'sns publish.*could not resize' "$CALLS")"
-  assert_eq "second tick fails again" "exit=1" "$(run_script "$FULL_ENV" 'up 2048' AWS_FAIL=update-auto-scaling-group)"
+  assert_eq "the refusal is announced" "1" "$(grep -c 'sns publish.*memory-floor function' "$CALLS")"
+  assert_eq "second tick fails again" "exit=1" "$(run_script "$FULL_ENV" 'up 2048' FUNCTION_ERROR=Unhandled)"
   assert_eq "the refusal is announced once" "0" "$(grep -c 'sns publish' "$CALLS")"
+}
+
+test_failing_invoke_does_not_drain() {
+  reset_state
+  assert_eq "exit status" "exit=1" "$(run_script "$FULL_ENV" 'up 2048' AWS_FAIL=lambda)"
+  assert_eq "no drain or terminate" "0" "$(grep -c 'systemctl\|terminate' "$CALLS")"
+  assert_eq "the failure is announced" "1" "$(grep -c 'sns publish.*memory-floor function' "$CALLS")"
 }
 
 test_failing_terminate_restarts_cryptpad() {
@@ -209,13 +215,13 @@ test_failing_publish_still_replaces() {
 test_failing_check_stays_and_fails() {
   reset_state
   assert_eq "exit status" "exit=1" "$(run_script "$FULL_ENV" 'up 2048' CHECK_FAIL=1)"
-  assert_eq "no action" "0" "$(grep -c 'update-auto-scaling-group\|sns\|systemctl\|terminate' "$CALLS")"
+  assert_eq "no action" "0" "$(grep -c 'lambda\|sns\|systemctl\|terminate' "$CALLS")"
 }
 
 test_unknown_verdict_stays() {
   reset_state
   assert_eq "exit status" "exit=0" "$(run_script "$FULL_ENV" 'sideways 9')"
-  assert_eq "no action" "0" "$(grep -c 'update-auto-scaling-group\|sns\|systemctl\|terminate' "$CALLS")"
+  assert_eq "no action" "0" "$(grep -c 'lambda\|sns\|systemctl\|terminate' "$CALLS")"
 }
 
 test_dry_run_logs_and_changes_nothing() {
@@ -226,7 +232,7 @@ test_dry_run_logs_and_changes_nothing() {
   assert_eq "only the reads ran" "$DESCRIBE
 $CHECK" "$(cat "$CALLS")"
   assert_eq "samples kept" "yes" "$([ -e "$WORK/state/samples" ] && echo yes || echo no)"
-  assert_eq "update is logged" "1" "$(grep -c 'dry run: would run: aws autoscaling update-auto-scaling-group' "$WORK/out")"
+  assert_eq "invoke is logged" "1" "$(grep -c 'dry run: would run: aws lambda invoke' "$WORK/out")"
   assert_eq "terminate is logged" "1" "$(grep -c 'dry run: would run: aws ec2 terminate-instances' "$WORK/out")"
 }
 
@@ -239,7 +245,8 @@ main() {
   test_at_max_publishes_once_per_episode
   test_at_max_retries_when_publish_fails
   test_failing_aws_read_stays_and_fails
-  test_failing_update_does_not_drain
+  test_refused_invoke_does_not_drain
+  test_failing_invoke_does_not_drain
   test_failing_terminate_restarts_cryptpad
   test_down_restarts_the_quiet_window_and_up_keeps_it
   test_failing_publish_still_replaces

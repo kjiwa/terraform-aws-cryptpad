@@ -38,6 +38,7 @@ resource "aws_launch_template" "this" {
     memory_mib_min             = var.memory_mib.min
     memory_mib_max             = var.memory_mib.max
     alarm_topic_arn            = var.alarm_topic_arn
+    memory_floor_function      = var.memory_floor_function_name
   }))
 
   metadata_options {

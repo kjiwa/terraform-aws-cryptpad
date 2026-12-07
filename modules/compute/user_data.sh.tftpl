@@ -17,6 +17,7 @@ readonly RIGHTSIZE_MIN_UPTIME_HOURS="${rightsize_min_uptime_hours}"
 readonly MEMORY_MIB_MIN="${memory_mib_min}"
 readonly MEMORY_MIB_MAX="${memory_mib_max}"
 readonly ALARM_TOPIC_ARN="${alarm_topic_arn}"
+readonly MEMORY_FLOOR_FUNCTION="${memory_floor_function}"
 
 readonly CONFIG_PREFIX="config"
 # Changes whenever a delivered config or instance file does, so the launch
@@ -257,6 +258,7 @@ RIGHTSIZE_MIN_UPTIME_HOURS=$RIGHTSIZE_MIN_UPTIME_HOURS
 MEMORY_MIB_MIN=$MEMORY_MIB_MIN
 MEMORY_MIB_MAX=$MEMORY_MIB_MAX
 ALARM_TOPIC_ARN=$ALARM_TOPIC_ARN
+MEMORY_FLOOR_FUNCTION=$MEMORY_FLOOR_FUNCTION
 AWS_USE_DUALSTACK_ENDPOINT=true
 ENV
   mv "$INSTANCE_ENV.tmp" "$INSTANCE_ENV"

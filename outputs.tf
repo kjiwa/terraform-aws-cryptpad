@@ -22,3 +22,8 @@ output "build_project_name" {
   description = "CodeBuild project that builds the bundle, for starting a rebuild by hand."
   value       = module.app_delivery.build_project_name
 }
+
+output "launch_url" {
+  description = "The portal tile target: with single sign-on forced and one provider, CryptPad's login page starts SSO without a click and sends an already signed-in browser to the drive."
+  value       = "https://${var.hosts.main}/login/"
+}

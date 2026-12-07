@@ -1,10 +1,11 @@
 #!/bin/sh
 # Memory fit, on cryptpad-fit-watchdog.timer. keel-memory-fit-check (vendored
 # from keel) decides whether the ASG's memory floor should move; this script
-# only actuates. For up and down it writes the new floor into the group's
-# mixed-instances policy, tells the alarms topic, stops cryptpad cleanly,
-# syncs, and terminates the instance directly (see cryptpad-health-watchdog
-# for why), so the ASG relaunches on the cheapest type that meets the floor.
+# only actuates. For up and down it asks the memory-floor Lambda to write the
+# new floor into the group's mixed-instances policy (the instance role may
+# only invoke it), tells the alarms topic, stops cryptpad cleanly, syncs, and
+# terminates the instance directly (see cryptpad-health-watchdog for why), so
+# the ASG relaunches on the cheapest type that meets the floor.
 # Down also waits out the rightsize uptime window, so a failed replacement
 # cannot make resizes churn. At the ceiling it tells the topic once per
 # episode that memory_mib.max needs raising.
@@ -37,17 +38,19 @@ load_env() {
   [ -f "$INSTANCE_ENV" ] || exit 0
   # shellcheck disable=SC1090
   . "$INSTANCE_ENV"
-  if [ -z "${REGION:-}" ] || [ -z "${ASG_NAME:-}" ] || [ -z "${MEMORY_MIB_MIN:-}" ] ||
-    [ -z "${MEMORY_MIB_MAX:-}" ] || [ -z "${ALARM_TOPIC_ARN:-}" ]; then
-    log "REGION, ASG_NAME, MEMORY_MIB_MIN, MEMORY_MIB_MAX or ALARM_TOPIC_ARN not in $INSTANCE_ENV; skipping."
+  if [ -z "${REGION:-}" ] || [ -z "${ASG_NAME:-}" ] || [ -z "${MEMORY_FLOOR_FUNCTION:-}" ] ||
+    [ -z "${MEMORY_MIB_MIN:-}" ] || [ -z "${MEMORY_MIB_MAX:-}" ] ||
+    [ -z "${ALARM_TOPIC_ARN:-}" ]; then
+    log "REGION, ASG_NAME, MEMORY_FLOOR_FUNCTION, MEMORY_MIB_MIN, MEMORY_MIB_MAX or ALARM_TOPIC_ARN not in $INSTANCE_ENV; skipping."
     exit 0
   fi
 }
 
-# Runs the command, or only logs it under CRYPTPAD_FIT_DRY_RUN=1.
+# Runs the command, or only logs it under CRYPTPAD_FIT_DRY_RUN=1. The log goes
+# to stderr so a caller can capture the command's own output.
 act() {
   if [ "$DRY_RUN" = "1" ]; then
-    log "dry run: would run: $*"
+    log "dry run: would run: $*" >&2
     return 0
   fi
   "$@"
@@ -68,13 +71,6 @@ asg_policy() {
 # $1 = policy JSON. Prints the first override's memory floor in MiB.
 policy_floor() {
   printf '%s\n' "$1" | jq -er '.LaunchTemplate.Overrides[0].InstanceRequirements.MemoryMiB.Min'
-}
-
-# $1 = policy JSON, $2 = new floor. Prints the policy in the shape
-# update-auto-scaling-group takes: a launch template is named by id or by
-# name, never both, and describe returns both.
-policy_with_floor() {
-  printf '%s\n' "$1" | jq -c --argjson floor "$2" 'del(.LaunchTemplate.LaunchTemplateSpecification.LaunchTemplateName, .LaunchTemplate.Overrides[].LaunchTemplateSpecification.LaunchTemplateName) | .LaunchTemplate.Overrides[].InstanceRequirements.MemoryMiB.Min = $floor'
 }
 
 # Prints the instance's total memory in MiB.
@@ -118,32 +114,35 @@ replace_instance() {
   log "Terminated; the ASG relaunches on the cheapest type that meets the new floor."
 }
 
-# $1 = floor the update was refused for. Tells the topic once per episode, so
-# a denied update cannot pass unseen while CryptPad is under pressure.
+# $1 = floor the function was asked for. Tells the topic once per episode, so
+# a refused resize cannot pass unseen while CryptPad is under pressure.
 announce_resize_failed() {
   [ -e "$RESIZE_FAILED_MARKER" ] && return 0
   notify "CryptPad fit watchdog could not resize" \
-    "The fit watchdog tried to move the memory floor of $ASG_NAME to $1 MiB and the update was refused. Check the instance role's autoscaling permissions." ||
+    "The fit watchdog asked the memory-floor function $MEMORY_FLOOR_FUNCTION to move the memory floor of $ASG_NAME to $1 MiB and it refused or could not be invoked. See its log group /aws/lambda/$MEMORY_FLOOR_FUNCTION." ||
     return 0
   act touch "$RESIZE_FAILED_MARKER"
 }
 
-# $1 = verdict (up or down), $2 = new floor, $3 = policy JSON, $4 = old floor.
+# $1 = verdict (up or down), $2 = new floor, $3 = old floor.
 resize() {
-  _resize_policy="$(policy_with_floor "$3" "$2")" || {
-    log "Could not build the new policy; staying."
-    return 1
-  }
-  act aws autoscaling update-auto-scaling-group --region "$REGION" \
-    --auto-scaling-group-name "$ASG_NAME" --mixed-instances-policy "$_resize_policy" || {
-    log "update-auto-scaling-group failed; staying."
+  _resize_error="$(act aws lambda invoke --region "$REGION" \
+    --function-name "$MEMORY_FLOOR_FUNCTION" --cli-binary-format raw-in-base64-out \
+    --payload "{\"floor\":$2}" --query FunctionError --output text \
+    /dev/null)" || {
+    log "Invoking $MEMORY_FLOOR_FUNCTION failed; staying."
     announce_resize_failed "$2"
     return 1
   }
+  if [ "$DRY_RUN" != "1" ] && [ "$_resize_error" != None ]; then
+    log "$MEMORY_FLOOR_FUNCTION refused the floor ($_resize_error); staying."
+    announce_resize_failed "$2"
+    return 1
+  fi
   act rm -f "$RESIZE_FAILED_MARKER"
   # Failing to tell the topic must not strand a floor that is already moved.
-  notify "CryptPad memory floor $1: $4 to $2 MiB" \
-    "The fit watchdog moved the memory floor of $ASG_NAME from $4 to $2 MiB ($1) and is replacing the instance." ||
+  notify "CryptPad memory floor $1: $3 to $2 MiB" \
+    "The fit watchdog moved the memory floor of $ASG_NAME from $3 to $2 MiB ($1) and is replacing the instance." ||
     log "sns publish failed; replacing anyway."
   # A move that leaves the instance's RAM unchanged would otherwise repeat; a
   # shrink must also earn a fresh quiet window.
@@ -164,14 +163,14 @@ announce_at_max() {
   act touch "$AT_MAX_MARKER"
 }
 
-# $1 = verdict line, $2 = policy JSON, $3 = current floor.
+# $1 = verdict line, $2 = current floor.
 act_on_verdict() {
   case "$1" in
   at-max) announce_at_max ;;
-  "up "*) resize up "${1#up }" "$2" "$3" ;;
+  "up "*) resize up "${1#up }" "$2" ;;
   "down "*)
     uptime_ok || return 0
-    resize down "${1#down }" "$2" "$3"
+    resize down "${1#down }" "$2"
     ;;
   stay) log "Memory fits; staying." ;;
   *)
@@ -206,7 +205,7 @@ main() {
     -H "X-aws-ec2-metadata-token-ttl-seconds: 60")"
   readonly TOKEN
 
-  act_on_verdict "$_main_verdict" "$_main_policy" "$_main_floor"
+  act_on_verdict "$_main_verdict" "$_main_floor"
 }
 
 main "$@"

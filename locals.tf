@@ -1,6 +1,9 @@
 locals {
   app_port = 3000
 
+  # A name, not the module's output: compute needs it to grant the invoke.
+  memory_floor_function = "${var.name}-memory-floor"
+
   # The data volume is mounted here by the instance's boot script.
   data_dir = "/var/lib/cryptpad"
 

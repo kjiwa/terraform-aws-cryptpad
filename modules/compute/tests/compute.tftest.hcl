@@ -26,6 +26,7 @@ variables {
   rightsize_schedule         = "daily"
   rightsize_min_uptime_hours = 24
   alarm_topic_arn            = "arn:aws:sns:us-east-1:123456789012:cryptpad-alarms"
+  memory_floor_function_name = "cryptpad-memory-floor"
 }
 
 run "one_arm64_template_enforcing_imdsv2" {
@@ -221,16 +222,23 @@ run "instance_may_call_every_api_the_rightsize_check_makes" {
   }
 }
 
-run "fit_watchdog_grants_are_scoped_to_the_group_and_topic" {
+run "fit_watchdog_grants_are_scoped_to_the_function_and_topic" {
   command = plan
 
   assert {
     condition = anytrue([
       for s in data.aws_iam_policy_document.instance.statement :
-      s.actions == toset(["autoscaling:UpdateAutoScalingGroup"]) && s.effect == "Allow"
-      && s.resources == toset(["arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:*:autoScalingGroupName/cryptpad"])
+      s.actions == toset(["lambda:InvokeFunction"]) && s.effect == "Allow"
+      && s.resources == toset(["arn:aws:lambda:us-east-1:123456789012:function:cryptpad-memory-floor"])
     ])
-    error_message = "UpdateAutoScalingGroup must name this group only."
+    error_message = "InvokeFunction must name the memory-floor function only."
+  }
+  assert {
+    condition = !anytrue([
+      for s in data.aws_iam_policy_document.instance.statement :
+      anytrue([for a in s.actions : contains(["autoscaling:UpdateAutoScalingGroup", "ec2:RunInstances", "iam:PassRole"], a)])
+    ])
+    error_message = "The instance must not update the group, launch instances or pass roles; the function does."
   }
   assert {
     condition = anytrue([
@@ -276,10 +284,12 @@ run "user_data_writes_instance_env" {
         "REGION=$REGION", "BUCKET=$CONFIG_BUCKET", "ASG_NAME=$ASG_NAME", "USER_POOL_ID=$USER_POOL_ID",
         "DATA_DIR=$DATA_DIR", "APP_PORT=$APP_PORT", "RIGHTSIZE_MIN_UPTIME_HOURS=$RIGHTSIZE_MIN_UPTIME_HOURS",
         "MEMORY_MIB_MIN=$MEMORY_MIB_MIN", "MEMORY_MIB_MAX=$MEMORY_MIB_MAX", "ALARM_TOPIC_ARN=$ALARM_TOPIC_ARN",
+        "MEMORY_FLOOR_FUNCTION=$MEMORY_FLOOR_FUNCTION",
       ] : strcontains(base64decode(aws_launch_template.this["arm64"].user_data), line)
       ])
       && strcontains(base64decode(aws_launch_template.this["arm64"].user_data), "readonly ASG_NAME=\"cryptpad\"")
       && strcontains(base64decode(aws_launch_template.this["arm64"].user_data), "readonly MEMORY_MIB_MAX=\"8192\"")
+      && strcontains(base64decode(aws_launch_template.this["arm64"].user_data), "readonly MEMORY_FLOOR_FUNCTION=\"cryptpad-memory-floor\"")
       && strcontains(base64decode(aws_launch_template.this["arm64"].user_data), "cryptpad-fit-watchdog.timer")
     )
     error_message = "user_data must write the instance.env keys the on-instance scripts read."
