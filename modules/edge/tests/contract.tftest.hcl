@@ -5,6 +5,9 @@ mock_provider "aws" {
   mock_data "aws_instances" {
     defaults = { ids = ["i-0123456789abcdef0"] }
   }
+  mock_data "aws_instance" {
+    defaults = { private_dns = "ip-10-0-1-23.ca-central-1.compute.internal" }
+  }
   mock_data "aws_partition" {
     defaults = { partition = "aws" }
   }
@@ -17,6 +20,47 @@ mock_provider "aws" {
   alias = "us_east_1"
 }
 
+override_resource {
+  target          = aws_acm_certificate_validation.this
+  override_during = plan
+  values = {
+    certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/11111111-aaaa-bbbb-cccc-dddddddddddd"
+  }
+}
+
+override_resource {
+  target          = aws_cloudfront_response_headers_policy.this
+  override_during = plan
+  values          = { id = "rhp-0123456789" }
+}
+
+override_module {
+  target = module.repoint
+  outputs = {
+    vpc_origin_ids = { app = "vo_0123456789abcdef" }
+  }
+}
+
+override_module {
+  target = module.error_pages
+  outputs = {
+    origin = {
+      id                       = "cryptpad-error-pages"
+      domain_name              = "cryptpad-error-pages.s3.ca-central-1.amazonaws.com"
+      origin_access_control_id = "E2EXAMPLE"
+    }
+    path_pattern = "/_errors/*"
+    custom_error_responses = [
+      for code in [502, 503, 504] : {
+        error_code            = code
+        response_code         = code
+        response_page_path    = "/_errors/${code}.html"
+        error_caching_min_ttl = 10
+      }
+    ]
+  }
+}
+
 variables {
   name     = "cryptpad"
   asg_name = "cryptpad"
@@ -25,6 +69,7 @@ variables {
     main    = "docs.example.com"
     sandbox = "docs-sandbox.example.com"
   }
+  error_pages = {}
 }
 
 run "one_distribution_answers_for_both_hosts" {
@@ -68,4 +113,77 @@ run "only_hsts_is_added_to_responses" {
     condition     = aws_cloudfront_response_headers_policy.this.security_headers_config[0].strict_transport_security[0].access_control_max_age_sec == 31536000 && length(aws_cloudfront_response_headers_policy.this.security_headers_config[0].content_security_policy) == 0
     error_message = "CryptPad sets its own CSP, so the policy adds HSTS only."
   }
+}
+
+run "vpc_origin_targets_the_running_instance_through_the_ssm_id" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition = (
+      one([for o in aws_cloudfront_distribution.this.origin : o if o.origin_id == "cryptpad"]).domain_name == "ip-10-0-1-23.ca-central-1.compute.internal"
+      && length(one([for o in aws_cloudfront_distribution.this.origin : o if o.origin_id == "cryptpad"]).vpc_origin_config) == 1
+      && one([for o in aws_cloudfront_distribution.this.origin : o if o.origin_id == "cryptpad"]).vpc_origin_config[0].vpc_origin_id == module.repoint.vpc_origin_ids["app"]
+    )
+    error_message = "Terraform owns the VPC origin's domain and keeps the SSM-sourced id, so the plan equals the live origin."
+  }
+}
+
+run "error_pages_are_served_from_their_own_origin" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = toset([for o in aws_cloudfront_distribution.this.origin : o.origin_id]) == toset(["cryptpad", "cryptpad-error-pages"])
+    error_message = "The distribution has the VPC origin and the error pages origin."
+  }
+  assert {
+    condition = (
+      length(aws_cloudfront_distribution.this.ordered_cache_behavior) == 1
+      && aws_cloudfront_distribution.this.ordered_cache_behavior[0].path_pattern == module.error_pages.path_pattern
+      && aws_cloudfront_distribution.this.ordered_cache_behavior[0].target_origin_id == module.error_pages.origin.id
+      && aws_cloudfront_distribution.this.ordered_cache_behavior[0].allowed_methods == toset(["GET", "HEAD"])
+      && aws_cloudfront_distribution.this.ordered_cache_behavior[0].viewer_protocol_policy == "redirect-to-https"
+      && aws_cloudfront_distribution.this.ordered_cache_behavior[0].cache_policy_id == "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+      && aws_cloudfront_distribution.this.ordered_cache_behavior[0].response_headers_policy_id == aws_cloudfront_response_headers_policy.this.id
+    )
+    error_message = "The pages path is a GET and HEAD behavior on the errors origin, uncached, with the same response headers as the default behavior."
+  }
+}
+
+run "bad_gateway_unavailable_and_timeout_keep_their_status" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition = (
+      toset([for r in aws_cloudfront_distribution.this.custom_error_response : r.error_code]) == toset([502, 503, 504])
+      && alltrue([for r in aws_cloudfront_distribution.this.custom_error_response : r.response_code == r.error_code])
+    )
+    error_message = "Three custom error responses return the real status, so monitors still see the failure."
+  }
+}
+
+run "no_distribution_without_a_running_instance" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  override_data {
+    target = data.aws_instances.app
+    values = { ids = [] }
+  }
+
+  expect_failures = [data.aws_instance.app]
 }

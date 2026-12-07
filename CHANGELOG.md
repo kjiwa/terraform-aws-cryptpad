@@ -2,6 +2,18 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.6.0] - 2026-12-06
+
+Needs a new apply. The first apply modifies the distribution in place: it adds an origin, an ordered behavior and three custom error responses, and creates the error pages bucket. The plan must show no change to the VPC origin's domain name or id; any change there means stop.
+
+### Added
+
+- `error_pages` (`title`, `theme_css`): keel v0.9.0's `error-pages` serves a static 502, 503 and 504 page from a private S3 origin at `/_errors/*`, keeping the real status. A Spot reclaim shows the page instead of a bare 504. The pages apply to every 502, 503 and 504 the distribution returns, including the application's own.
+
+### Changed
+
+- The distribution no longer ignores changes to its origins. The origin's domain name is the running instance's private DNS name, read through a data source, and the VPC origin id still comes from SSM, so Terraform and the repoint Lambda agree. A plan fails with a message to wait for the Auto Scaling group and apply again while no instance is running.
+
 ## [0.5.0] - 2026-12-06
 
 Needs a new apply. A change to the delivered config replaces the instance, and the default behaviour is unchanged.
