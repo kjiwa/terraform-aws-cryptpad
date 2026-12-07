@@ -177,7 +177,7 @@ fetch_instance_files() {
 
 fetch_app_config() {
   mkdir -p "$CONFIG_DIR"
-  for _fetch_app_config_name in infra.js config.js sso.base.json; do
+  for _fetch_app_config_name in infra.js config.js messages.js sso.base.json; do
     fetch_with_retry aws s3 cp "s3://$CONFIG_BUCKET/$CONFIG_PREFIX/$_fetch_app_config_name" \
       "$CONFIG_DIR/$_fetch_app_config_name" --region "$REGION"
     chown "root:$APP_USER" "$CONFIG_DIR/$_fetch_app_config_name"

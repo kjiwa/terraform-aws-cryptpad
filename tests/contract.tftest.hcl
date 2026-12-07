@@ -66,6 +66,104 @@ run "single_sign_on_is_mandatory_and_carries_no_secret" {
   }
 }
 
+run "sso_password_required" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  variables {
+    sso_password = "required"
+  }
+
+  assert {
+    condition = (
+      jsondecode(local.config_objects["sso.base.json"]).cpPassword == true
+      && jsondecode(local.config_objects["sso.base.json"]).forceCpPassword == true
+    )
+    error_message = "The required mode sets cpPassword true and forceCpPassword true."
+  }
+  assert {
+    condition     = strcontains(local.config_objects["messages.js"], "ssoauth_form_hint_register")
+    error_message = "Only required mode replaces the registration hint, and the other modes leave CryptPad's own text."
+  }
+  assert {
+    condition     = strcontains(local.config_objects["messages.js"], "return Messages;")
+    error_message = "Every mode renders a module that returns the translations, so CryptPad can load it."
+  }
+}
+
+run "sso_password_optional" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  variables {
+    sso_password = "optional"
+  }
+
+  assert {
+    condition = (
+      jsondecode(local.config_objects["sso.base.json"]).cpPassword == true
+      && jsondecode(local.config_objects["sso.base.json"]).forceCpPassword == false
+    )
+    error_message = "The optional mode sets cpPassword true and forceCpPassword false."
+  }
+  assert {
+    condition     = !strcontains(local.config_objects["messages.js"], "ssoauth_form_hint_register")
+    error_message = "Only required mode replaces the registration hint, and the other modes leave CryptPad's own text."
+  }
+  assert {
+    condition     = strcontains(local.config_objects["messages.js"], "return Messages;")
+    error_message = "Every mode renders a module that returns the translations, so CryptPad can load it."
+  }
+}
+
+run "sso_password_off" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  variables {
+    sso_password = "off"
+  }
+
+  assert {
+    condition = (
+      jsondecode(local.config_objects["sso.base.json"]).cpPassword == false
+      && jsondecode(local.config_objects["sso.base.json"]).forceCpPassword == false
+    )
+    error_message = "The off mode sets cpPassword false and forceCpPassword false."
+  }
+  assert {
+    condition     = !strcontains(local.config_objects["messages.js"], "ssoauth_form_hint_register")
+    error_message = "Only required mode replaces the registration hint, and the other modes leave CryptPad's own text."
+  }
+  assert {
+    condition     = strcontains(local.config_objects["messages.js"], "return Messages;")
+    error_message = "Every mode renders a module that returns the translations, so CryptPad can load it."
+  }
+}
+
+run "sso_password_rejects_unknown_modes" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  variables {
+    sso_password = "sometimes"
+  }
+
+  expect_failures = [var.sso_password]
+}
+
 run "both_hosts_are_origins_on_one_port" {
   command = plan
   providers = {
