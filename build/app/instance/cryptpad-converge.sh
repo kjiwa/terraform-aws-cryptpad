@@ -232,7 +232,9 @@ patched_content() {
 # takes its patch.
 suite_targets() {
   [ -f "$SUITE_FILE" ] || return 0
-  printf '%s\n' suite.json suite.js suite.less suite-404.js
+  for _suite_targets_own in "$CONFIG_DIR/customize"/suite*; do
+    printf '%s\n' "${_suite_targets_own##*/}"
+  done
   _suite_targets_names="$(jq -r '.[].target' "$LIB_DIR/brand-patches.json")" ||
     fail "could not read brand-patches.json"
   while IFS= read -r _suite_targets_name; do

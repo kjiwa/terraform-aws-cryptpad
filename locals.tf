@@ -84,6 +84,9 @@ locals {
   # The loading screen sets its own font and loads before the apps' stylesheets.
   loading_font = contains(keys(local.theme_tokens), "font-body") ? "#cp-loading { font-family: ${local.theme_tokens["font-body"]} !important; }\n" : ""
 
+  # An SVG with no size of its own adds no width to the logo's flex row, which then sits off centre.
+  loading_logo = var.icon_svg == null ? "" : "#cp-loading .cp-loading-logo img { height: 60px; }\n"
+
   # Keyed by path under the instance's customize directory, base64 content. The
   # converge script appends each .less.append to the bundle's file.
   brand_files = merge(
@@ -101,7 +104,7 @@ locals {
     {
       for file, content in {
         "font.less"    = local.font_faces
-        "loading.less" = "${local.font_faces}${local.loading_font}"
+        "loading.less" = "${local.font_faces}${local.loading_font}${local.loading_logo}"
       } : "src/less2/include/${file}.append" => base64encode(content) if content != ""
     },
     { for file, font in local.font_files : file => font.woff2_base64 },
@@ -116,6 +119,11 @@ locals {
     {
       for file in fileset("${path.module}/build/app/customize", "*") :
       file => filebase64("${path.module}/build/app/customize/${file}") if var.suite != null
+    },
+    # suite.less also styles pages that load none of the apps' stylesheets.
+    {
+      for file in ["suite-fonts.less"] :
+      file => base64encode("// The suite's font faces.\n${local.font_faces}") if var.suite != null
     },
     {
       for file in ["suite.json"] :

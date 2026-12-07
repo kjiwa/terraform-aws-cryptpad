@@ -715,6 +715,10 @@ run "fonts_are_served_and_declared" {
     error_message = "The loading screen uses the theme font."
   }
   assert {
+    condition     = strcontains(base64decode(local.delivery_objects["app/customize/suite-fonts.less"]), "url(\"/customize/fonts/plex-mono-400.woff2\")") && strcontains(base64decode(local.delivery_objects["app/customize/suite.less"]), "@import \"/customize/suite-fonts.less\";")
+    error_message = "Every page with the suite bar declares each face."
+  }
+  assert {
     condition     = strcontains(base64decode(local.delivery_objects["app/customize/src/less2/include/colortheme-dark.less.append"]), "@suite_surface: #1a1a1a;")
     error_message = "The bar takes its colours from the theme."
   }
@@ -790,4 +794,20 @@ run "rejects_a_suite_with_no_way_back_to_the_documents" {
   }
 
   expect_failures = [var.suite]
+}
+
+run "the_loading_logo_has_a_height" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    icon_svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"/>"
+  }
+
+  assert {
+    condition     = strcontains(base64decode(local.delivery_objects["app/customize/src/less2/include/loading.less.append"]), ".cp-loading-logo img { height: 60px; }")
+    error_message = "An icon with only a viewBox needs a height, so its flex row counts its width."
+  }
 }

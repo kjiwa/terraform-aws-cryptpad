@@ -138,7 +138,7 @@ deliver_suite() {
   mkdir -p "$CONFIG/customize/fonts"
   printf '{"name":"%s","url":"https://example.com/","title":"Docs","apps":[]}\n' "$1" \
     >"$CONFIG/customize/suite.json"
-  for _deliver_suite_f in suite.js suite.less suite-404.js fonts/mono-400.woff2; do
+  for _deliver_suite_f in suite.js suite.less suite-fonts.less suite-404.js fonts/mono-400.woff2; do
     printf '%s\n' "$_deliver_suite_f" >"$CONFIG/customize/$_deliver_suite_f"
   done
   printf 'define([], function (Messages) {\n    return Messages;\n});\n' >"$CONFIG/messages.js"
@@ -481,6 +481,7 @@ loading.js
 pages.js
 pre-loading.js
 suite-404.js
+suite-fonts.less
 suite.js
 suite.json
 suite.less
@@ -490,6 +491,8 @@ www/common/toolbar.js" "$(customize_files)"
   _dir="$DATA/customize"
   assert_eq "patched from the release" "upstream-one" "$(head -n 1 "$_dir/www/common/toolbar.js")"
   assert_eq "titled loading screen" "<span>Docs</span>" "$(grep -F '<span>' "$_dir/loading.js")"
+  assert_eq "placeholder logo has a height" "1" "$(grep -c 'class="placeholder-logo" height="60"' "$_dir/pre-loading.js")"
+  assert_eq "tab titled before the app loads" "1" "$(grep -cF "document.title = 'Docs';" "$_dir/pre-loading.js")"
   assert_eq "suite mark replaces the app link" "\$linkContainer.append(SuiteBar.home(Common));" \
     "$(grep -F 'linkContainer.append' "$_dir/www/common/toolbar.js" | sed 's/^ *//')"
   assert_eq "switcher added" "1" "$(grep -c 'SuiteBar.switcher(Common)' "$_dir/www/common/toolbar.js")"
