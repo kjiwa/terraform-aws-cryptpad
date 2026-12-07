@@ -87,6 +87,7 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 - The first administrator: while no administrator exists the server writes an install token to `decrees/decree.ndjson` on the data volume, as an `ADD_INSTALL_TOKEN` entry. The install page is `https://<hosts.main>/install/#<token>` (the URL form is read from CryptPad's source, not tested). That page creates a classic username and password account, because enforcement of single sign-on is a client-side UI feature. Alternatively set `admin_keys` to the signing key shown in Settings after a first sign-in, which renders into `adminKeys` in `config.js`.
 - A new release is a change to `cryptpad_version`, `sso_plugin_version` or `node_version`: the apply writes the build source and the instance installs the result.
 - Restoring: follow the [restore runbook](docs/restore.md).
+- Adding an off-site account to a live deployment: [switch the volume to `cross_account`](docs/restore.md#switch-an-existing-volume-to-cross_account).
 - Break-glass: open an EC2 Instance Connect Endpoint tunnel to the instance.
 
 <!-- BEGIN_TF_DOCS -->
