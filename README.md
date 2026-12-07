@@ -9,6 +9,7 @@ Terraform module for self-hosting [CryptPad](https://cryptpad.org/), an end-to-e
 - A CloudFront distribution with one ACM certificate for the main and the sandbox hostname. CloudFront adds HSTS and nothing else: CryptPad's server sets its own CSP and cross-origin headers, and tells the two hostnames apart by the `Host` header, which the distribution forwards untouched.
 - keel's `vpc-origin-repoint`: the VPC origin, and a Lambda that repoints it at the replacement instance after every Spot reclaim or refresh. The Lambda rewrites only the VPC origin's domain name and id, so Terraform owns the rest of the distribution and reads the origin's domain from the running instance.
 - keel's `error-pages`: a private S3 origin that serves a static page for 502, 503 and 504, with the real status kept. A Spot reclaim, a refresh or a restart shows the page, with a "Try again" link and a refresh, instead of a bare 504. The pages replace every 502, 503 and 504 the distribution returns, including the application's own. `error_pages` sets the title and an optional stylesheet.
+- An uptime probe and a status page, from `terraform-aws-status-page`: a Lambda requests the main host every minute, an alarm on the result and the backup-failure rule email `alarm_email`, and `/_status/` on the main host shows uptime, incidents, changes and Spot warnings from CloudWatch, so it renders while CryptPad is down. The page is public and redacted, with no instance detail. Its alerts topic is the spine's one alarm topic, the `alarm_topic_arn` output, which the AMI updater, the watchdogs and a caller's own alarms notify too.
 - An encrypted EBS data volume with an AWS Backup plan (keel `data-volume`). Every user's encrypted data lives there.
 - A CodeBuild project that bundles CryptPad, the `cryptpad/sso` plugin and a Node.js runtime and publishes them to S3. The instance polls S3 and installs the release itself, so it needs no route to GitHub.
 
@@ -64,7 +65,7 @@ The fit watchdog on the instance runs every five minutes and decides when the fl
 - Down, after 14 quiet days: every daily maximum stayed under 25% of RAM, so half the RAM would stay under half used, with no pressure and no kill. The floor halves, never below `memory_mib.min`, and only once the instance is older than `rightsize_min_uptime_hours`.
 - At the maximum: when the floor is already `memory_mib.max` and more is needed, one email names `memory_mib.max` as the setting to raise.
 
-Every move and every at-maximum notice goes to the alarms topic. The history lives on the data volume (`/var/lib/cryptpad/.fit`), so a replacement keeps it, and a resize starts a fresh window. Terraform sets only the starting floor and ignores later changes to it, so raising `memory_mib.min` does not move a running group, and a group upgraded from 0.2.x keeps its old floor of 2048 MiB until the watchdog lowers it after 14 quiet days. To start lower at once, update the group's `MemoryMiB.Min` with `aws autoscaling update-auto-scaling-group`, which replaces the instance. If the memory-floor function refuses or cannot be invoked, one email says so and names its log group, `/aws/lambda/<name>-memory-floor`. Setting `CRYPTPAD_FIT_DRY_RUN=1` in the watchdog's environment makes it log what it would do and change nothing.
+Every move and every at-maximum notice goes to the alarm topic. The history lives on the data volume (`/var/lib/cryptpad/.fit`), so a replacement keeps it, and a resize starts a fresh window. Terraform sets only the starting floor and ignores later changes to it, so raising `memory_mib.min` does not move a running group, and a group upgraded from 0.2.x keeps its old floor of 2048 MiB until the watchdog lowers it after 14 quiet days. To start lower at once, update the group's `MemoryMiB.Min` with `aws autoscaling update-auto-scaling-group`, which replaces the instance. If the memory-floor function refuses or cannot be invoked, one email says so and names its log group, `/aws/lambda/<name>-memory-floor`. Setting `CRYPTPAD_FIT_DRY_RUN=1` in the watchdog's environment makes it log what it would do and change nothing.
 
 Auto Scaling on memory would add instances, which one CryptPad node cannot use, and EC2 has no in-place resize; the floor is the lever left.
 
@@ -101,15 +102,13 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 
 | Name | Type |
 | ---- | ---- |
-| [aws_sns_topic.alarms](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sns_topic) | resource |
-| [aws_sns_topic_subscription.alarm_email](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sns_topic_subscription) | resource |
 | [aws_region.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/region) | data source |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| alarm\_email | Address that receives the operational alarms: the AMI updater's age and error alarms. Confirm the SNS subscription from the email after the first apply. | `string` | n/a | yes |
+| alarm\_email | Address that receives the operational alarms: site down and recovered, backup failures, the AMI updater and the watchdogs. Confirm the SNS subscription from the email after the first apply. | `string` | n/a | yes |
 | hosts | Fully qualified hostnames CryptPad serves: the main origin and the sandbox origin it isolates untrusted content on. The sandbox must be a different hostname, and one certificate covers both. | ```object({ main = string sandbox = string })``` | n/a | yes |
 | node\_version | Node.js release the bundle ships, which must satisfy the engines CryptPad declares for cryptpad\_version. | `string` | n/a | yes |
 | oidc | OIDC client CryptPad signs people in with. issuer is the identity provider's issuer URL, client\_id its app client and user\_pool\_id the Cognito pool the instance reads the client secret from at boot, so no secret passes through this module's inputs. | ```object({ provider_name = optional(string, "Single sign-on") issuer = string client_id = string user_pool_id = string })``` | n/a | yes |
@@ -135,6 +134,7 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 
 | Name | Description |
 | ---- | ----------- |
+| alarm\_topic\_arn | ARN of the alarm topic: the site-down alarm, the AMI updater, the watchdogs and the backup-failure rule notify it, and the callers' own alarms may too. |
 | asg\_name | Auto Scaling group name, for instance refreshes and break-glass access. |
 | build\_project\_name | CodeBuild project that builds the bundle, for starting a rebuild by hand. |
 | dns\_records | Records to publish at the DNS host: the certificate validation records and a CNAME from each host to the distribution. |

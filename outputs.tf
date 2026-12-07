@@ -27,3 +27,8 @@ output "launch_url" {
   description = "The portal tile target: with single sign-on forced and one provider, CryptPad's login page starts SSO without a click and sends an already signed-in browser to the drive."
   value       = "https://${var.hosts.main}/login/"
 }
+
+output "alarm_topic_arn" {
+  description = "ARN of the alarm topic: the site-down alarm, the AMI updater, the watchdogs and the backup-failure rule notify it, and the callers' own alarms may too."
+  value       = module.monitoring.alarm_topic_arn
+}
