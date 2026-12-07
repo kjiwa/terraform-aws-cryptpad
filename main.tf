@@ -54,7 +54,7 @@ module "compute" {
   user_pool_id               = var.oidc.user_pool_id
   rightsize_schedule         = var.rightsize_schedule
   rightsize_min_uptime_hours = var.rightsize_min_uptime_hours
-  alarm_topic_arn            = aws_sns_topic.alarms.arn
+  alarm_topic_arn            = module.monitoring.alarm_topic_arn
   memory_floor_function_name = local.memory_floor_function
 }
 
@@ -71,12 +71,42 @@ module "edge" {
   hosts     = var.hosts
   http_port = local.app_port
 
-  error_pages = var.error_pages
+  error_pages      = var.error_pages
+  status_origins   = module.status.origins
+  status_behaviors = module.status.behaviors
 
   # CloudFront rejects a VPC origin that targets no real instance. The group's
   # id is unknown until it exists, so on the first apply the edge waits for it
   # to launch one.
   asg_name = module.compute.asg_name
+}
+
+# The one alarm topic: the uptime recorder's, which the watchdogs and the AMI
+# updater notify too.
+module "monitoring" {
+  source = "./modules/monitoring"
+
+  name           = var.name
+  primary_domain = var.hosts.main
+  asg_name       = module.compute.asg_name
+  alert_email    = var.alarm_email
+
+  backup_enabled   = var.backup.mode != "disabled"
+  alarm_publishers = flatten(module.ami_updater[*].alarm_names)
+}
+
+# The status page at /_status on the main host, attached to the distribution
+# by modules/edge.
+module "status" {
+  source = "./modules/status"
+
+  name                         = var.name
+  primary_domain               = var.hosts.main
+  distribution_arn             = module.edge.distribution_arn
+  asg_name                     = module.compute.asg_name
+  episodes_log_group           = module.monitoring.episodes_log_group_name
+  spot_interruptions_log_group = module.monitoring.spot_interruptions_log_group_name
+  spot_enabled                 = var.spot_enabled
 }
 
 # Not with ami_id: a pin is the operator's, so nothing may move it.
@@ -89,7 +119,7 @@ module "ami_updater" {
   launch_template_ids = module.compute.launch_template_ids
   instance_role_arns  = [module.compute.instance_role_arn]
   ami_max_age_days    = var.ami_max_age_days
-  alarm_topic_arn     = aws_sns_topic.alarms.arn
+  alarm_topic_arn     = module.monitoring.alarm_topic_arn
 
   # The group's own instance_refresh, so a forced refresh is the same in-place
   # replacement as any other.

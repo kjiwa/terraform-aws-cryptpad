@@ -40,3 +40,25 @@ variable "error_pages" {
     theme_css = optional(string)
   })
 }
+
+variable "status_origins" {
+  description = "Origins of the status page (modules/status origins output). An origin with custom_origin gets an HTTPS-only custom origin config, since Function URLs are HTTPS-only."
+  type = list(object({
+    origin_id                = string
+    domain_name              = string
+    origin_access_control_id = string
+    custom_origin            = bool
+  }))
+}
+
+variable "status_behaviors" {
+  description = "Ordered cache behaviors of the status page (modules/status behaviors output). Each serves GET, HEAD and OPTIONS over HTTPS, compressed; function_arn attaches a viewer-request function when rewrite is true. Exact path patterns, never a wildcard: first match wins."
+  type = list(object({
+    path_pattern             = string
+    origin_id                = string
+    cache_policy_id          = string
+    origin_request_policy_id = string
+    function_arn             = string
+    rewrite                  = bool
+  }))
+}

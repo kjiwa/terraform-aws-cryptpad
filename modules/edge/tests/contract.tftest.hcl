@@ -70,6 +70,38 @@ variables {
     sandbox = "docs-sandbox.example.com"
   }
   error_pages = { title = "Documents" }
+  status_origins = [
+    {
+      origin_id                = "status-s3"
+      domain_name              = "status.s3.ca-central-1.amazonaws.com"
+      origin_access_control_id = "E3EXAMPLE"
+      custom_origin            = false
+    },
+    {
+      origin_id                = "status-lambda"
+      domain_name              = "abcdefghij.lambda-url.ca-central-1.on.aws"
+      origin_access_control_id = "E4EXAMPLE"
+      custom_origin            = true
+    },
+  ]
+  status_behaviors = [
+    {
+      path_pattern             = "/_status"
+      origin_id                = "status-s3"
+      cache_policy_id          = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+      origin_request_policy_id = null
+      function_arn             = "arn:aws:cloudfront::123456789012:function/rewrite"
+      rewrite                  = true
+    },
+    {
+      path_pattern             = "/_status/public"
+      origin_id                = "status-lambda"
+      cache_policy_id          = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+      origin_request_policy_id = null
+      function_arn             = null
+      rewrite                  = false
+    },
+  ]
 }
 
 run "one_distribution_answers_for_both_hosts" {
@@ -140,13 +172,12 @@ run "error_pages_are_served_from_their_own_origin" {
   }
 
   assert {
-    condition     = toset([for o in aws_cloudfront_distribution.this.origin : o.origin_id]) == toset(["cryptpad", "cryptpad-error-pages"])
-    error_message = "The distribution has the VPC origin and the error pages origin."
+    condition     = toset([for o in aws_cloudfront_distribution.this.origin : o.origin_id]) == toset(["cryptpad", "cryptpad-error-pages", "status-s3", "status-lambda"])
+    error_message = "The distribution has the VPC origin, the error pages origin and the status page origins."
   }
   assert {
     condition = (
-      length(aws_cloudfront_distribution.this.ordered_cache_behavior) == 1
-      && aws_cloudfront_distribution.this.ordered_cache_behavior[0].path_pattern == module.error_pages.path_pattern
+      aws_cloudfront_distribution.this.ordered_cache_behavior[0].path_pattern == module.error_pages.path_pattern
       && aws_cloudfront_distribution.this.ordered_cache_behavior[0].target_origin_id == module.error_pages.origin.id
       && aws_cloudfront_distribution.this.ordered_cache_behavior[0].allowed_methods == toset(["GET", "HEAD"])
       && aws_cloudfront_distribution.this.ordered_cache_behavior[0].viewer_protocol_policy == "redirect-to-https"
@@ -154,6 +185,33 @@ run "error_pages_are_served_from_their_own_origin" {
       && aws_cloudfront_distribution.this.ordered_cache_behavior[0].response_headers_policy_id == aws_cloudfront_response_headers_policy.this.id
     )
     error_message = "The pages path is a GET and HEAD behavior on the errors origin, uncached, with the same response headers as the default behavior."
+  }
+}
+
+run "status_page_is_served_from_exact_paths_with_its_own_origins" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition = (
+      [for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.path_pattern] == ["/_errors/*", "/_status", "/_status/public"]
+      && alltrue([for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.viewer_protocol_policy == "redirect-to-https"])
+    )
+    error_message = "The status behaviors follow the error pages behavior in order, over HTTPS and with exact paths, so a wildcard never folds /_status/public/ into the public payload."
+  }
+  assert {
+    condition = (
+      length(one([for o in aws_cloudfront_distribution.this.origin : o if o.origin_id == "status-lambda"]).custom_origin_config) == 1
+      && length(one([for o in aws_cloudfront_distribution.this.origin : o if o.origin_id == "status-s3"]).custom_origin_config) == 0
+    )
+    error_message = "Only the Function URL origin is a custom origin."
+  }
+  assert {
+    condition     = length(aws_cloudfront_distribution.this.ordered_cache_behavior[1].function_association) == 1 && length(aws_cloudfront_distribution.this.ordered_cache_behavior[2].function_association) == 0
+    error_message = "A viewer-request function attaches only where the behavior asks to rewrite."
   }
 }
 

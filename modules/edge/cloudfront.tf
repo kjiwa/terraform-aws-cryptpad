@@ -35,6 +35,29 @@ resource "aws_cloudfront_distribution" "this" {
     origin_access_control_id = module.error_pages.origin.origin_access_control_id
   }
 
+  # Status page origins, reached through OAC. A Lambda Function URL is a custom
+  # origin, so it needs its own protocol config.
+  dynamic "origin" {
+    for_each = var.status_origins
+    content {
+      origin_id                = origin.value.origin_id
+      domain_name              = origin.value.domain_name
+      origin_access_control_id = origin.value.origin_access_control_id
+
+      dynamic "custom_origin_config" {
+        for_each = origin.value.custom_origin ? [1] : []
+        content {
+          http_port                = 80
+          https_port               = 443
+          origin_protocol_policy   = "https-only"
+          origin_ssl_protocols     = ["TLSv1.2"]
+          origin_keepalive_timeout = 5
+          origin_read_timeout      = 30
+        }
+      }
+    }
+  }
+
   default_cache_behavior {
     target_origin_id       = local.origin_id
     viewer_protocol_policy = "redirect-to-https"
@@ -61,6 +84,34 @@ resource "aws_cloudfront_distribution" "this" {
 
     cache_policy_id            = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" # CachingDisabled
     response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
+  }
+
+  # Exact path patterns, not "/_status*": first match wins, and a wildcard
+  # would match /_status/public/, which the Lambda folds into /_status/public
+  # and serves from an uncached behavior. Anything else under /_status/ falls
+  # through to CryptPad.
+  dynamic "ordered_cache_behavior" {
+    for_each = var.status_behaviors
+    content {
+      path_pattern             = ordered_cache_behavior.value.path_pattern
+      target_origin_id         = ordered_cache_behavior.value.origin_id
+      viewer_protocol_policy   = "redirect-to-https"
+      allowed_methods          = ["GET", "HEAD", "OPTIONS"]
+      cached_methods           = ["GET", "HEAD"]
+      compress                 = true
+      cache_policy_id          = ordered_cache_behavior.value.cache_policy_id
+      origin_request_policy_id = ordered_cache_behavior.value.origin_request_policy_id
+
+      response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
+
+      dynamic "function_association" {
+        for_each = ordered_cache_behavior.value.rewrite ? [ordered_cache_behavior.value.function_arn] : []
+        content {
+          event_type   = "viewer-request"
+          function_arn = function_association.value
+        }
+      }
+    }
   }
 
   dynamic "custom_error_response" {

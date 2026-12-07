@@ -185,7 +185,7 @@ variable "backup_region" {
 }
 
 variable "alarm_email" {
-  description = "Address that receives the operational alarms: the AMI updater's age and error alarms. Confirm the SNS subscription from the email after the first apply."
+  description = "Address that receives the operational alarms: site down and recovered, backup failures, the AMI updater and the watchdogs. Confirm the SNS subscription from the email after the first apply."
   type        = string
 
   validation {

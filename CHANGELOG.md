@@ -2,6 +2,25 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.7.0] - 2026-12-06
+
+Needs a new apply. The first apply creates the uptime recorder, the status page and their topic, modifies the distribution in place (two origins and seven ordered behaviors, plus the error page's status link), and destroys the old alarm topic and its subscription. The plan must show no change to the VPC origin's domain name or id; any change there means stop.
+
+### Added
+
+- An uptime probe, the `site-down` alarm, an episodes log and a backup-failure rule, from `terraform-aws-status-page` v0.13.0 (`modules/monitoring`).
+- A status page at `/_status/` on the main host (`modules/status`), public and redacted: uptime, incidents, changes and Spot warnings. CryptPad has no session API to authenticate against, so the gated panels are off.
+- `alarm_topic_arn` output, for callers' own alarms.
+
+### Changed
+
+- The status-page recorder's topic is the spine's one alarm topic. The AMI updater's alarms publish to it, and the watchdogs publish to it through the instance role. The error pages link to `/_status/`.
+
+### Upgrade
+
+- `aws_sns_topic.alarms` and `aws_sns_topic_subscription.alarm_email` are destroyed, and the new topic has the same subscription pending: AWS emails `alarm_email` a confirmation, and nothing is delivered until it is confirmed. A caller that passed the old topic's ARN elsewhere must switch to `alarm_topic_arn`.
+- The Lambda concurrency quota of a new account is 10, which AWS keeps unreserved, so the status Lambda reserves none.
+
 ## [0.6.0] - 2026-12-06
 
 Needs a new apply. The first apply modifies the distribution in place: it adds an origin, an ordered behavior and three custom error responses, and creates the error pages bucket. The plan must show no change to the VPC origin's domain name or id; any change there means stop.
