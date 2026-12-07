@@ -105,7 +105,7 @@ The state backup holds secrets in plaintext. Delete it once the restore is verif
 
 ## Switch an existing volume to cross_account
 
-A volume created under `local` is on the `aws/ebs` key, which the backup account cannot use, and EBS cannot re-key a volume. Restore it onto `alias/<name>-data` instead. The off-site vault must exist first. The site is down from step 3 until the final apply converges.
+This starts from `local`; it does not cover `disabled` or `cross_region`. A volume created under `local` is on the `aws/ebs` key, which the backup account cannot use, and EBS cannot re-key a volume. Restore it onto `alias/<name>-data` instead. The off-site vault must exist first. The site is down from step 3 until the final apply converges.
 
 1. Set `backup.mode = "cross_account"`, `backup.account_id` and `backup_region` on the module block.
 2. Create the key and its alias. Until the volume is swapped, a full plan fails on its `prevent_destroy`.
@@ -126,6 +126,7 @@ A volume created under `local` is on the `aws/ebs` key, which the backup account
 
    ```sh
    aws backup start-backup-job --region <region> --backup-vault-name <name>-backup \
+     --lifecycle DeleteAfterDays=<days> \
      --resource-arn arn:aws:ec2:<region>:<account>:volume/<volume-id> \
      --iam-role-arn arn:aws:iam::<account>:role/<name>-backup
    aws backup describe-backup-job --region <region> --backup-job-id <backup-job-id> \
@@ -135,6 +136,15 @@ A volume created under `local` is on the `aws/ebs` key, which the backup account
 5. [Restore the local copy](#restore-the-local-copy) from that recovery point, with the key added to the metadata.
 6. [Put the volume into service](#put-the-volume-into-service). The apply also adds the copy action and returns the group to 1.
 7. Do the checks [after a restore](#after-a-restore), but keep the old volume as the rollback until the first off-site copy job completes. Scheduled backups are copied; on-demand ones are not.
+
+To abort or roll back, take the key and alias out of state, because `prevent_destroy` refuses to destroy them:
+
+```sh
+terraform state rm 'module.<module>.module.data_volume.aws_kms_key.data[0]' \
+  'module.<module>.module.data_volume.aws_kms_alias.data[0]'
+```
+
+Set the mode back to `local`. If state already holds the restored volume, [put the old volume into service](#put-the-volume-into-service); otherwise apply. Then delete the restored volume, the alias and the key by hand.
 
 ## Copy back
 
@@ -189,6 +199,7 @@ aws ec2 wait snapshot-completed --region <backup_region> --snapshot-ids <snapsho
 
   ```sh
   aws backup start-backup-job --region <region> --backup-vault-name <name>-backup \
+    --lifecycle DeleteAfterDays=<days> \
     --resource-arn arn:aws:ec2:<region>:<account>:volume/<restored-volume-id> \
     --iam-role-arn arn:aws:iam::<account>:role/<name>-backup
   ```
