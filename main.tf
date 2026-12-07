@@ -31,7 +31,7 @@ module "app_delivery" {
     node_version       = var.node_version
   }
 
-  config_objects = local.config_objects
+  config_objects = local.delivery_objects
 }
 
 module "compute" {
@@ -50,7 +50,7 @@ module "compute" {
   ebs_kms_key_arn            = module.data_volume.volume_kms_key_arn
   config_bucket_name         = module.app_delivery.bucket_name
   config_bucket_arn          = module.app_delivery.bucket_arn
-  config_hash                = sha256(jsonencode(local.config_objects))
+  config_hash                = sha256(jsonencode(local.delivery_objects))
   user_pool_id               = var.oidc.user_pool_id
   rightsize_schedule         = var.rightsize_schedule
   rightsize_min_uptime_hours = var.rightsize_min_uptime_hours
@@ -71,7 +71,7 @@ module "edge" {
   hosts     = var.hosts
   http_port = local.app_port
 
-  error_pages      = var.error_pages
+  error_pages      = local.error_pages
   status_origins   = module.status.origins
   status_behaviors = module.status.behaviors
 
@@ -107,6 +107,7 @@ module "status" {
   episodes_log_group           = module.monitoring.episodes_log_group_name
   spot_interruptions_log_group = module.monitoring.spot_interruptions_log_group_name
   spot_enabled                 = var.spot_enabled
+  icon_svg                     = var.icon_svg
 }
 
 # Not with ami_id: a pin is the operator's, so nothing may move it.

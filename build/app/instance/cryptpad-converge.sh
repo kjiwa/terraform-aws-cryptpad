@@ -3,7 +3,8 @@
 # Spot replacement converges itself. Every tick, under an exclusive lock:
 # fetch the release pointer (current.json); if it names a release that is not
 # installed, download, verify and extract it beside the previous one; prepare
-# the app (persistent data links, application_config.js, translations, sso.js); switch
+# the app (persistent data links, application_config.js, translations, sso.js,
+# brand); switch
 # /opt/cryptpad/current atomically; restart cryptpad.service only when the
 # release or the rendered sso.js changed, or start it if it is not running
 # (cryptpad.service is never enabled by boot). Any failure exits non-zero with
@@ -182,6 +183,111 @@ install_translations() {
   log "Installed translations"
 }
 
+# $1 = release dir. Prints, relative to the customize directory, each file the
+# delivered brand overrides. Favicons take the names the release ships.
+brand_targets() {
+  _brand_targets_src="$CONFIG_DIR/customize"
+  _brand_targets_dist="$1/app/customize.dist"
+  [ -d "$_brand_targets_src" ] || return 0
+  _brand_targets_less="$(cd "$_brand_targets_src" && find . -type f -name '*.less.append')"
+  if [ -n "$_brand_targets_less" ]; then
+    printf '%s\n' "$_brand_targets_less" | sed 's|^\./||; s|\.append$||'
+  fi
+  for _brand_targets_name in CryptPad_logo.svg CryptPad_logo_grey.svg CryptPad_logo_hero.svg; do
+    if [ -f "$_brand_targets_src/$_brand_targets_name" ]; then
+      printf '%s\n' "$_brand_targets_name"
+    fi
+  done
+  if [ -f "$_brand_targets_src/favicon.png" ]; then
+    for _brand_targets_file in "$_brand_targets_dist"/favicon/main-favicon*.png \
+      "$_brand_targets_dist"/favicon/alt-favicon*.png "$_brand_targets_dist"/main-favicon.png; do
+      if [ -f "$_brand_targets_file" ]; then
+        printf '%s\n' "${_brand_targets_file#"$_brand_targets_dist"/}"
+      fi
+    done
+  fi
+  if [ -f "$_brand_targets_src/favicon.ico" ]; then
+    for _brand_targets_file in "$_brand_targets_dist"/favicon/*.ico "$_brand_targets_dist"/favicon.ico; do
+      if [ -f "$_brand_targets_file" ]; then
+        printf '%s\n' "${_brand_targets_file#"$_brand_targets_dist"/}"
+      fi
+    done
+  fi
+}
+
+# $1 = the current targets. Deletes what an earlier tick wrote and this one
+# does not. The service user can write the list, so it is not trusted to name
+# anything outside the brand.
+remove_stale_brand_files() {
+  _remove_stale_list="$DATA_DIR/customize/.brand-files"
+  [ -f "$_remove_stale_list" ] || return 0
+  while IFS= read -r _remove_stale_name; do
+    case "$_remove_stale_name" in
+    "" | /* | *..* | application_config.js | translations/*) continue ;;
+    esac
+    printf '%s\n' "$1" | grep -qxF -- "$_remove_stale_name" && continue
+    rm -f "$DATA_DIR/customize/$_remove_stale_name"
+    log "Removed $_remove_stale_name"
+  done <"$_remove_stale_list"
+}
+
+# $1 = the current targets.
+record_brand_files() {
+  _record_brand_list="$DATA_DIR/customize/.brand-files"
+  if [ -z "$1" ]; then
+    rm -f "$_record_brand_list"
+    return 0
+  fi
+  printf '%s\n' "$1" >"$_record_brand_list.tmp.$$"
+  mv -f "$_record_brand_list.tmp.$$" "$_record_brand_list"
+}
+
+# $1 = release dir, $2 = target. A theme is the release's file followed by the
+# delivered additions; anything else is a delivered file.
+brand_content() {
+  case "$2" in
+  *.less)
+    [ -f "$1/app/customize.dist/$2" ] || fail "$1/app/customize.dist/$2 not found"
+    cat "$1/app/customize.dist/$2"
+    echo
+    cat "$CONFIG_DIR/customize/$2.append"
+    ;;
+  *.svg) cat "$CONFIG_DIR/customize/$2" ;;
+  *.png) cat "$CONFIG_DIR/customize/favicon.png" ;;
+  *.ico) cat "$CONFIG_DIR/customize/favicon.ico" ;;
+  esac
+}
+
+# $1 = release dir, $2 = target.
+write_brand_file() {
+  _write_brand_dest="$DATA_DIR/customize/$2"
+  mkdir -p "$(dirname "$_write_brand_dest")"
+  brand_content "$1" "$2" >"$_write_brand_dest.tmp.$$"
+  if [ -f "$_write_brand_dest" ] && cmp -s "$_write_brand_dest.tmp.$$" "$_write_brand_dest"; then
+    rm -f "$_write_brand_dest.tmp.$$"
+    return 0
+  fi
+  chmod 0644 "$_write_brand_dest.tmp.$$"
+  chown "$CRYPTPAD_USER:$CRYPTPAD_USER" "$_write_brand_dest.tmp.$$"
+  mv -f "$_write_brand_dest.tmp.$$" "$_write_brand_dest"
+  log "Installed $2"
+}
+
+# $1 = release dir. Runs every tick, so a new release's theme files get the
+# additions again. The list is recorded before the writes, so a failed tick
+# leaves no file that a later one cannot remove.
+install_brand() {
+  _install_brand_targets="$(brand_targets "$1")"
+  remove_stale_brand_files "$_install_brand_targets"
+  record_brand_files "$_install_brand_targets"
+  while IFS= read -r _install_brand_name; do
+    [ -n "$_install_brand_name" ] || continue
+    write_brand_file "$1" "$_install_brand_name"
+  done <<EOF
+$_install_brand_targets
+EOF
+}
+
 # Fetches the app client's secret. Stdout only; never logged.
 client_secret() {
   _client_secret_id="$(jq -r '.list[0].client_id // empty' "$CONFIG_DIR/sso.base.json")"
@@ -259,6 +365,7 @@ converge_release() {
   ensure_application_config "$_converge_dir"
   install_translations
   render_sso
+  install_brand "$_converge_dir"
 
   if [ "$_converge_prev" != "$_converge_dir" ]; then
     activate_release "$_converge_dir"

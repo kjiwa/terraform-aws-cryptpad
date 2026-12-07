@@ -2,6 +2,21 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.8.0] - 2026-12-06
+
+Needs a new apply; the apply replaces the instance.
+
+### Added
+
+- `theme_css`: the `:root` colour tokens and optional `--font-body` restyle CryptPad in both colour schemes. The converge script appends them to the release's own theme files, so they survive upgrades.
+- `icon_svg`: replaces the CryptPad logos and the status page icon.
+- `favicon` (`png_base64`, `ico_base64`): replaces every favicon the release ships.
+
+### Changed
+
+- With `theme_css` set and no `error_pages.theme_css`, the error pages use `theme_css`. keel v0.9.1's `error-pages` applies `--font-body`.
+- Config objects are uploaded from base64 and tracked with `source_hash`, so the first apply updates them all in place.
+
 ## [0.7.1] - 2026-12-06
 
 Needs a new apply to publish the new status page and its config.

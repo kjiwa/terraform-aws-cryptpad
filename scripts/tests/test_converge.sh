@@ -79,6 +79,34 @@ reset() {
   printf 'messages-one\n' >"$CONFIG/messages.js"
 }
 
+# publish_dist NAME DIR: the customize.dist files a brand overrides.
+publish_dist() {
+  mkdir -p "$2/src/less2/include" "$2/favicon"
+  printf 'light-%s\n' "$1" >"$2/src/less2/include/colortheme.less"
+  printf 'dark-%s\n' "$1" >"$2/src/less2/include/colortheme-dark.less"
+  for _publish_dist_f in favicon/main-favicon.png favicon/main-favicon.ico \
+    favicon/alt-favicon-pad.png favicon/other.png main-favicon.png favicon.ico; do
+    printf 'upstream\n' >"$2/$_publish_dist_f"
+  done
+}
+
+# deliver_brand: what boot fetches into the config directory.
+deliver_brand() {
+  mkdir -p "$CONFIG/customize/src/less2/include"
+  printf 'light-brand\n' >"$CONFIG/customize/src/less2/include/colortheme.less.append"
+  printf 'dark-brand\n' >"$CONFIG/customize/src/less2/include/colortheme-dark.less.append"
+  for _deliver_brand_f in CryptPad_logo.svg CryptPad_logo_grey.svg CryptPad_logo_hero.svg; do
+    printf 'logo\n' >"$CONFIG/customize/$_deliver_brand_f"
+  done
+  printf 'png\n' >"$CONFIG/customize/favicon.png"
+  printf 'ico\n' >"$CONFIG/customize/favicon.ico"
+}
+
+# Files under the data volume's customize directory, sorted.
+customize_files() {
+  (cd "$DATA/customize" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)
+}
+
 # publish NAME: serves a bundle (node/ and app/) and points current.json at
 # it; prints the bundle's sha256.
 publish() {
@@ -93,6 +121,7 @@ const factory = (AppConfig) => {
 };
 })();
 JS
+  publish_dist "$1" "$WORK/src/app/customize.dist"
   tar -czf "$STUB/get/artifacts/$1.tar.gz" -C "$WORK/src" node app
   _publish_out="$(sha256sum "$STUB/get/artifacts/$1.tar.gz")"
   _publish_sha="${_publish_out%% *}"
@@ -297,6 +326,101 @@ test_missing_translations_source_fails() {
   assert_eq "no restart" "" "$(systemctl_calls)"
 }
 
+test_brand_is_installed() {
+  reset
+  publish one >/dev/null
+  deliver_brand
+  assert_eq "exit status" "exit=0" "$(converge)"
+  _dir="$DATA/customize"
+  assert_eq "light theme appends to the bundle's" "light-one
+
+light-brand" "$(cat "$_dir/src/less2/include/colortheme.less")"
+  assert_eq "dark theme appends to the bundle's" "dark-one
+
+dark-brand" "$(cat "$_dir/src/less2/include/colortheme-dark.less")"
+  assert_eq "files written" ".brand-files
+CryptPad_logo.svg
+CryptPad_logo_grey.svg
+CryptPad_logo_hero.svg
+application_config.js
+favicon.ico
+favicon/alt-favicon-pad.png
+favicon/main-favicon.ico
+favicon/main-favicon.png
+main-favicon.png
+src/less2/include/colortheme-dark.less
+src/less2/include/colortheme.less
+translations/messages.js" "$(customize_files)"
+  assert_eq "png favicon" "png" "$(cat "$_dir/favicon/alt-favicon-pad.png")"
+  assert_eq "ico favicon" "ico" "$(cat "$_dir/favicon.ico")"
+  assert_eq "file mode" "$_dir/CryptPad_logo.svg" "$(find "$_dir" -name CryptPad_logo.svg -perm 644)"
+}
+
+test_brand_unchanged_keeps_the_files() {
+  reset
+  publish one >/dev/null
+  deliver_brand
+  converge >/dev/null
+  _file="$DATA/customize/src/less2/include/colortheme.less"
+  _inode="$(ls -i "$_file")"
+  assert_eq "exit status" "exit=0" "$(converge)"
+  assert_eq "same file" "$_inode" "$(ls -i "$_file")"
+  assert_eq "no restart" "" "$(systemctl_calls)"
+}
+
+test_brand_follows_a_new_release() {
+  reset
+  publish one >/dev/null
+  deliver_brand
+  converge >/dev/null
+  publish two >/dev/null
+  assert_eq "exit status" "exit=0" "$(converge)"
+  assert_eq "re-appended to the new bundle" "light-two
+
+light-brand" "$(cat "$DATA/customize/src/less2/include/colortheme.less")"
+}
+
+test_withdrawn_brand_is_removed() {
+  reset
+  publish one >/dev/null
+  deliver_brand
+  converge >/dev/null
+  rm -rf "$CONFIG/customize/favicon.png" "$CONFIG/customize/favicon.ico" "$CONFIG/customize/src"
+  assert_eq "exit status" "exit=0" "$(converge)"
+  assert_eq "only the logos stay" ".brand-files
+CryptPad_logo.svg
+CryptPad_logo_grey.svg
+CryptPad_logo_hero.svg
+application_config.js
+translations/messages.js" "$(customize_files)"
+  rm -rf "$CONFIG/customize"
+  assert_eq "exit status without a brand" "exit=0" "$(converge)"
+  assert_eq "nothing of the brand stays" "application_config.js
+translations/messages.js" "$(customize_files)"
+}
+
+test_brand_manifest_cannot_remove_other_files() {
+  reset
+  publish one >/dev/null
+  converge >/dev/null
+  : >"$DATA/keep"
+  printf '../keep\n%s\napplication_config.js\ntranslations/messages.js\n' "$DATA/keep" \
+    >"$DATA/customize/.brand-files"
+  assert_eq "exit status" "exit=0" "$(converge)"
+  assert_eq "outside file kept" "yes" "$([ -e "$DATA/keep" ] && echo yes || echo no)"
+  assert_eq "own files kept" "application_config.js
+translations/messages.js" "$(customize_files)"
+}
+
+test_theme_without_a_bundle_file_fails() {
+  reset
+  publish one >/dev/null
+  mkdir -p "$CONFIG/customize/src/less2/include"
+  printf 'x\n' >"$CONFIG/customize/src/less2/include/absent.less.append"
+  assert_eq "exit status" "exit=1" "$(converge)"
+  assert_eq "no restart" "" "$(systemctl_calls)"
+}
+
 test_missing_pointer_fails() {
   reset
   assert_eq "exit status" "exit=1" "$(converge)"
@@ -318,6 +442,12 @@ main() {
   test_translations_unchanged_keep_the_file
   test_translations_follow_the_source_without_a_restart
   test_missing_translations_source_fails
+  test_brand_is_installed
+  test_brand_unchanged_keeps_the_files
+  test_brand_follows_a_new_release
+  test_withdrawn_brand_is_removed
+  test_brand_manifest_cannot_remove_other_files
+  test_theme_without_a_bundle_file_fails
   test_missing_pointer_fails
   finish
 }

@@ -59,4 +59,53 @@ locals {
     })
     "sso.base.json" = jsonencode(local.sso_base)
   })
+
+  # Comments go first so a commented-out declaration is not read; the last
+  # declaration of a token wins, as in CSS.
+  theme_declarations = {
+    for declaration in regexall("--([A-Za-z0-9_-]+)\\s*:\\s*([^;{}]+);", var.theme_css == null ? "" : replace(var.theme_css, "/(?s)/\\*.*?\\*//", "")) :
+    declaration[0] => trimspace(declaration[1])...
+  }
+  theme_tokens = { for name, values in local.theme_declarations : name => values[length(values) - 1] }
+
+  # A plain colour has one match and serves both schemes; light-dark() has two.
+  theme_colors = {
+    for scheme, index in { light = 0, dark = 1 } : scheme => {
+      for name in ["bg", "surface", "text", "muted", "border", "accent", "on-accent"] :
+      name => try(element(regexall("#[0-9a-fA-F]{6}", local.theme_tokens[name]), index), "")
+    }
+  }
+
+  # Keyed by path under the instance's customize directory, base64 content. The
+  # converge script appends each .less.append to the bundle's file.
+  brand_files = merge(
+    {
+      for file, scheme in { "colortheme.less" = "light", "colortheme-dark.less" = "dark" } :
+      "src/less2/include/${file}.append" => base64encode(templatefile("${path.module}/templates/colortheme.less.tftpl", {
+        scheme = scheme
+        color  = local.theme_colors[scheme]
+        font   = lookup(local.theme_tokens, "font-body", null)
+      })) if var.theme_css != null
+    },
+    {
+      for file in ["CryptPad_logo.svg", "CryptPad_logo_grey.svg", "CryptPad_logo_hero.svg"] :
+      file => base64encode(var.icon_svg) if var.icon_svg != null
+    },
+    {
+      for type in ["png", "ico"] :
+      "favicon.${type}" => var.favicon["${type}_base64"] if var.favicon != null
+    },
+  )
+
+  # Base64 because the favicons are not UTF-8.
+  delivery_objects = merge(
+    { for name, content in local.config_objects : name => base64encode(content) },
+    { for name, content in local.brand_files : "app/customize/${name}" => content },
+  )
+
+  # The error pages name two tokens differently from theme_css.
+  error_pages = {
+    title     = var.error_pages.title
+    theme_css = var.error_pages.theme_css != null || var.theme_css == null ? var.error_pages.theme_css : "${var.theme_css}\n:root { --fg: var(--text); --accent-fg: var(--on-accent); }\n"
+  }
 }

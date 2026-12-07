@@ -32,3 +32,9 @@ variable "spot_enabled" {
   description = "Whether the instance runs on Spot, so the Spot panel shows before the first reclaim."
   type        = bool
 }
+
+variable "icon_svg" {
+  description = "SVG markup served as the page's icon. Null serves an empty icon."
+  type        = string
+  default     = null
+}

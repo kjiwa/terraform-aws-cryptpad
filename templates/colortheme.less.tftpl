@@ -1,0 +1,69 @@
+
+// Appended to the bundle's ${scheme} colortheme. LESS evaluates variables lazily,
+// so these definitions also reach every colour upstream derives from them.
+%{ if font != null ~}
+@colortheme_font: ${font};
+%{ endif ~}
+@cryptpad_color_brand: ${color["accent"]};
+@cryptpad_text_col: ${color["text"]};
+@cryptpad_text_col_inv: ${color["surface"]};
+@cryptpad_logo_grey: ${color["muted"]};
+%{ if scheme == "light" ~}
+@cryptpad_color_brand_300: mix(${color["accent"]}, ${color["surface"]}, 30%);
+@cryptpad_color_brand_fadest: fade(${color["accent"]}, 10%);
+@cryptpad_color_white: ${color["surface"]};
+@cryptpad_color_grey_50: mix(${color["bg"]}, ${color["surface"]}, 50%);
+@cryptpad_color_grey_100: ${color["bg"]};
+@cryptpad_color_grey_200: mix(${color["border"]}, ${color["bg"]}, 6%);
+@cryptpad_color_grey_300: mix(${color["border"]}, ${color["bg"]}, 11%);
+@cryptpad_color_grey_400: mix(${color["border"]}, ${color["bg"]}, 60%);
+@cryptpad_color_grey_500: ${color["border"]};
+@cryptpad_color_grey_600: mix(${color["muted"]}, ${color["border"]}, 70%);
+@cryptpad_color_grey_700: ${color["muted"]};
+@cryptpad_color_grey_800: mix(${color["text"]}, ${color["muted"]}, 60%);
+@cryptpad_color_grey_850: mix(${color["text"]}, ${color["muted"]}, 80%);
+@cryptpad_color_grey_900: ${color["text"]};
+@cryptpad_color_grey_950: ${color["text"]};
+%{ else ~}
+@cryptpad_color_brand_300: ${color["accent"]};
+@cryptpad_color_grey_50: ${color["text"]};
+@cryptpad_color_grey_100: ${color["text"]};
+@cryptpad_color_grey_200: ${color["text"]};
+@cryptpad_color_grey_300: mix(${color["text"]}, ${color["muted"]}, 50%);
+@cryptpad_color_grey_400: ${color["muted"]};
+@cryptpad_color_grey_500: mix(${color["muted"]}, ${color["border"]}, 50%);
+@cryptpad_color_grey_600: ${color["border"]};
+@cryptpad_color_grey_700: mix(${color["border"]}, ${color["surface"]}, 55%);
+@cryptpad_color_grey_800: mix(${color["border"]}, ${color["surface"]}, 25%);
+@cryptpad_color_grey_850: mix(${color["border"]}, ${color["surface"]}, 10%);
+@cryptpad_color_grey_900: ${color["surface"]};
+@cryptpad_color_grey_950: ${color["bg"]};
+%{ endif ~}
+
+// Text on the accent.
+@cp_buttons-primary-text: ${color["on-accent"]};
+@cp_creation-button-fg: ${color["on-accent"]};
+@cp_usergrid-selected-fg: ${color["on-accent"]};
+
+// One accent for every app instead of a hue each.
+@colortheme_apps: {
+    default: @cryptpad_color_brand;
+    drive: @cryptpad_color_brand;
+    pad: @cryptpad_color_brand;
+    code: @cryptpad_color_brand;
+    slide: @cryptpad_color_brand;
+    poll: @cryptpad_color_brand;
+    form: @cryptpad_color_brand;
+    whiteboard: @cryptpad_color_brand;
+    diagram: @cryptpad_color_brand;
+    kanban: @cryptpad_color_brand;
+    sheet: @cryptpad_color_brand;
+    doc: @cryptpad_color_brand;
+    presentation: @cryptpad_color_brand;
+    file: @cryptpad_color_brand;
+}
+@colortheme_static_apps: {
+    default: @cryptpad_color_brand;
+    teams: @cryptpad_color_brand;
+    contacts: @cryptpad_color_brand;
+}
