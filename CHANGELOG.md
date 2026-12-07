@@ -23,7 +23,7 @@ Needs a new apply; the apply replaces the instance.
 
 - Donation buttons and the donation popup are off (`removeDonateButton`).
 - The error pages and the status page are titled after `title`, so "Documents" becomes "Docs".
-- keel v0.10.1's `error-pages` reads `--text` and `--on-accent`. A caller of `error_pages.theme_css` renames `--fg` to `--text` and `--accent-fg` to `--on-accent`.
+- keel v0.10.2's `error-pages` reads `--text` and `--on-accent`. A caller of `error_pages.theme_css` renames `--fg` to `--text` and `--accent-fg` to `--on-accent`.
 - `terraform-aws-status-page` v0.14.1 serves the status page.
 
 ## [0.8.0] - 2026-12-06

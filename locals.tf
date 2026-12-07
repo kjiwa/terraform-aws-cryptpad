@@ -136,7 +136,7 @@ locals {
   error_pages = {
     title = coalesce(var.error_pages.title, var.title)
     # The pages need --focus, which theme_css may leave out and may replace.
-    theme_css   = var.error_pages.theme_css != null || var.theme_css == null ? var.error_pages.theme_css : ":root { --focus: var(--accent); }\n${var.theme_css}\n"
+    theme_css   = var.error_pages.theme_css != null || var.theme_css == null ? var.error_pages.theme_css : "${var.theme_css}\n:where(:root) { --focus: var(--accent); }\n"
     suite       = var.suite
     current_app = local.current_app
     icon_svg    = var.icon_svg

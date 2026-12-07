@@ -461,10 +461,12 @@ converge_release() {
   fi
   link_data "$_converge_dir"
   ensure_application_config "$_converge_dir"
+  # render_sso calls AWS and can fail, so it runs before anything that changes
+  # what the running release serves.
+  render_sso
   install_translations "$_converge_dir"
   install_brand "$_converge_dir"
   set_instance_name
-  render_sso
 
   if [ "$_converge_prev" != "$_converge_dir" ]; then
     activate_release "$_converge_dir"

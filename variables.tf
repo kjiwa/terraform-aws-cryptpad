@@ -241,6 +241,16 @@ variable "suite" {
   }
 
   validation {
+    condition     = var.suite == null || try(split("/", var.suite.url)[2] != var.hosts.main, false)
+    error_message = "The suite home url must be on another host than hosts.main, because that host's root redirects to it."
+  }
+
+  validation {
+    condition     = var.suite == null || try(anytrue([for url in var.suite.apps[*].url : startswith(url, "https://${var.hosts.main}/login/") || startswith(url, "https://${var.hosts.main}/drive/")]), false)
+    error_message = "One suite app must point at /login/ or /drive/ on hosts.main, because the toolbar's way back to the documents is that switcher entry."
+  }
+
+  validation {
     condition     = var.suite == null || try(alltrue([for name in concat([var.suite.name], var.suite.apps[*].name) : length(name) > 0]), false)
     error_message = "The suite and every app in it need a name, because the bar shows it."
   }

@@ -55,7 +55,7 @@ See [examples/minimal](examples/minimal). The identity provider needs a confiden
 
 - shows the icon and `suite.name`, linked to `suite.url`, and an app switcher in the toolbar and on the sign-in, password and not-found pages, and marks the app served on `hosts.main` as current;
 - styles the toolbar and drive buttons as the suite's;
-- sends Log out to `<suite.url>#/sign-out`, which that page must treat as signing out of the identity provider;
+- sends the toolbar menu's Log out to `<suite.url>#/sign-out`, which that page must treat as signing out of the identity provider (Settings' "Log out everywhere" and account deletion end only the CryptPad session);
 - names the instance after `suite.name`, and replaces CryptPad's own names with `title` and "Drive".
 
 CloudFront redirects a browser from the main host's `/`, `/index.html`, `/features.html` and `/contact.html` to `suite.url`. The error pages' "Try again" link points at `/`, so it lands there too.

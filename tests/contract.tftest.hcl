@@ -557,8 +557,8 @@ run "error_pages_take_the_theme" {
   }
 
   assert {
-    condition     = local.error_pages.theme_css == ":root { --focus: var(--accent); }\n${var.theme_css}\n" && local.error_pages.title == "Docs"
-    error_message = "The error pages use the theme, after a focus colour the theme may replace."
+    condition     = local.error_pages.theme_css == "${var.theme_css}\n:where(:root) { --focus: var(--accent); }\n" && local.error_pages.title == "Docs"
+    error_message = "The error pages use the theme, then a focus colour with no specificity, so the theme keeps its own."
   }
 }
 
@@ -770,4 +770,24 @@ run "rejects_a_font_family_with_a_quote" {
   }
 
   expect_failures = [var.fonts]
+}
+
+run "rejects_a_suite_home_on_the_documents_host" {
+  command = plan
+
+  variables {
+    suite = { name = "example", url = "https://docs.example.com/", apps = [{ name = "Docs", url = "https://docs.example.com/login/" }] }
+  }
+
+  expect_failures = [var.suite]
+}
+
+run "rejects_a_suite_with_no_way_back_to_the_documents" {
+  command = plan
+
+  variables {
+    suite = { name = "example", url = "https://example.com/", apps = [{ name = "Mail", url = "https://mail.example.com/" }] }
+  }
+
+  expect_failures = [var.suite]
 }
