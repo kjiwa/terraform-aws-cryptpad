@@ -93,12 +93,21 @@ html body .suite-bar, html body .cp-toolbar-top {
 }
 
 // Hidden from sight only: the link keeps its name.
+.suite-sr-only() {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+}
 @media (max-width: 23.99rem) {
-    html body .suite-bar .suite-name, html body .cp-toolbar-top .suite-name {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        clip-path: inset(50%);
+    html body .suite-bar .suite-name {
+        .suite-sr-only();
+    }
+}
+// The app toolbar also holds the document's name, which needs the room sooner.
+@media (max-width: 39.99rem) {
+    html body .cp-toolbar-top .suite-name {
+        .suite-sr-only();
     }
 }
 
