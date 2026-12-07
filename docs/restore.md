@@ -1,6 +1,6 @@
 # Restore runbook
 
-The data volume holds everything that cannot be rebuilt: documents, accounts, uploads and the login salt. Terraform and the build rebuild the rest. Use this page when that data is lost or corrupted, or the workload account or region is gone. Anything written after the recovery point is lost.
+The data volume holds everything that cannot be rebuilt: documents, accounts, uploads and the login salt. Terraform and the build rebuild the rest. Use this page when that data is lost or corrupted, or the workload account or region is gone. Anything written after the recovery point is lost. The same restore moves a volume to `cross_account`.
 
 ## Names
 
@@ -40,6 +40,7 @@ aws backup list-recovery-points-by-backup-vault --region <region> \
 | Bad change or corruption, account healthy | [Restore the local copy](#restore-the-local-copy), then [put the volume into service](#put-the-volume-into-service) |
 | Local vault also lost, account healthy | [Copy back](#copy-back), then the same two steps |
 | Workload account or region gone | [Restore where the copy lives](#restore-where-the-copy-lives) |
+| No loss, adding the off-site copy | [Switch an existing volume to `cross_account`](#switch-an-existing-volume-to-cross_account) |
 
 ## Restore the local copy
 
@@ -94,13 +95,46 @@ The data volume has `prevent_destroy`, so Terraform cannot replace it. Swap the 
    ```
 
 3. Plan. The data volume may update its tags, or its size if the recovery point predates a resize, and must not be destroyed or replaced; stop if it is. The instance policy, the launch template and the backup selection move to the new volume.
-4. Apply. The group replaces its instance, and the new one mounts the restored volume. The site is down until it converges. If the apply stops with `Provider produced inconsistent final plan` on the distribution, wait for the instance refresh to finish, then plan and apply again.
+4. Apply. The group replaces its instance, or launches one if it is at 0, and the new one mounts the restored volume. The site is down until it converges. If the apply stops with `Provider produced inconsistent final plan` on the distribution, wait for the instance refresh to finish, then plan and apply again.
 
    ```sh
    aws autoscaling describe-instance-refreshes --region <region> --auto-scaling-group-name <name>
    ```
 
 The state backup holds secrets in plaintext. Delete it once the restore is verified.
+
+## Switch an existing volume to cross_account
+
+A volume created under `local` is on the `aws/ebs` key, which the backup account cannot use, and EBS cannot re-key a volume. Restore it onto `alias/<name>-data` instead. The off-site vault must exist first. The site is down from step 3 until the final apply converges.
+
+1. Set `backup.mode = "cross_account"`, `backup.account_id` and `backup_region` on the module block.
+2. Create the key and its alias. Until the volume is swapped, a full plan fails on its `prevent_destroy`.
+
+   ```sh
+   terraform apply -target='module.<module>.module.data_volume.aws_kms_alias.data[0]'
+   ```
+
+3. Stop the instance. `<volume-id>` is the module's `volume_id` output.
+
+   ```sh
+   aws autoscaling update-auto-scaling-group --region <region> --auto-scaling-group-name <name> \
+     --min-size 0 --desired-capacity 0
+   aws ec2 wait volume-available --region <region> --volume-ids <volume-id>
+   ```
+
+4. Back up the volume, and poll until `State` is `COMPLETED`:
+
+   ```sh
+   aws backup start-backup-job --region <region> --backup-vault-name <name>-backup \
+     --resource-arn arn:aws:ec2:<region>:<account>:volume/<volume-id> \
+     --iam-role-arn arn:aws:iam::<account>:role/<name>-backup
+   aws backup describe-backup-job --region <region> --backup-job-id <backup-job-id> \
+     --query '[State,StatusMessage,RecoveryPointArn]'
+   ```
+
+5. [Restore the local copy](#restore-the-local-copy) from that recovery point, with the key added to the metadata.
+6. [Put the volume into service](#put-the-volume-into-service). The apply also adds the copy action and returns the group to 1.
+7. Do the checks [after a restore](#after-a-restore), but keep the old volume as the rollback until the first off-site copy job completes. Scheduled backups are copied; on-demand ones are not.
 
 ## Copy back
 
