@@ -2,6 +2,16 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.9.1] - 2026-12-07
+
+Needs a new apply; the apply replaces the instance.
+
+### Fixed
+
+- With `suite`, the not-found, sign-in and password pages load `fonts` instead of falling back to a system font.
+- An `icon_svg` with only a `viewBox` no longer pushes the loading screen's logo off centre, nor, with `suite`, the placeholder's.
+- With `suite`, the browser tab reads `title` while an app loads, instead of "CryptPad".
+
 ## [0.9.0] - 2026-12-07
 
 Needs a new apply; the apply replaces the instance.
