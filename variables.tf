@@ -208,3 +208,48 @@ variable "error_pages" {
   })
   default = {}
 }
+
+variable "theme_css" {
+  description = "Stylesheet whose :root colour tokens, and optional --font-body, restyle CryptPad and the error pages. Null keeps the stock themes."
+  type        = string
+  default     = null
+
+  validation {
+    condition = var.theme_css == null || alltrue([
+      for name in ["bg", "surface", "text", "muted", "border", "accent", "on-accent"] :
+      can(regex(
+        "^(#[0-9a-fA-F]{6}|light-dark\\(\\s*#[0-9a-fA-F]{6}\\s*,\\s*#[0-9a-fA-F]{6}\\s*\\))\\s*$",
+        one(regexall("--${name}\\s*:\\s*([^;{}]*)", replace(var.theme_css, "/(?s)/\\*.*?\\*//", "")))[0]
+      ))
+    ])
+    error_message = "theme_css must set --bg, --surface, --text, --muted, --border, --accent and --on-accent exactly once, to #rrggbb or light-dark(#rrggbb, #rrggbb): CryptPad's colour ramps are computed from them, and selectors are not read."
+  }
+}
+
+variable "icon_svg" {
+  description = "SVG markup for the CryptPad logos and the status page icon. Null keeps the stock ones."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = !can(regex("(?i)<([\\w-]+:)?script|<foreignObject|javascript:|\\son\\w+\\s*=", var.icon_svg))
+    error_message = "icon_svg must not contain scripts, foreignObject or event handlers, because it is served from the application's own origin."
+  }
+}
+
+variable "favicon" {
+  description = "Base64 of the PNG and ICO files that replace every CryptPad favicon. Null keeps the stock ones."
+  type = object({
+    png_base64 = string
+    ico_base64 = string
+  })
+  default = null
+
+  validation {
+    condition = alltrue([
+      for content in var.favicon == null ? [] : values(var.favicon) :
+      can(regex("^[A-Za-z0-9+/]+={0,2}$", content)) && length(content) % 4 == 0
+    ])
+    error_message = "favicon.png_base64 and favicon.ico_base64 must be base64, as filebase64() returns it."
+  }
+}

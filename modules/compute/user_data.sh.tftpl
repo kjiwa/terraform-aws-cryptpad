@@ -183,6 +183,9 @@ fetch_app_config() {
     chown "root:$APP_USER" "$CONFIG_DIR/$_fetch_app_config_name"
     chmod 0640 "$CONFIG_DIR/$_fetch_app_config_name"
   done
+  # The brand files, if any: an empty prefix copies nothing and succeeds.
+  fetch_with_retry aws s3 cp "s3://$CONFIG_BUCKET/$CONFIG_PREFIX/app/customize/" \
+    "$CONFIG_DIR/customize/" --recursive --region "$REGION"
 }
 
 # Scripts drop their .sh suffix on install; units keep their .service/.timer

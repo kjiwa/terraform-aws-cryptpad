@@ -3,7 +3,8 @@
 # Spot replacement converges itself. Every tick, under an exclusive lock:
 # fetch the release pointer (current.json); if it names a release that is not
 # installed, download, verify and extract it beside the previous one; prepare
-# the app (persistent data links, application_config.js, translations, sso.js); switch
+# the app (persistent data links, application_config.js, translations, sso.js,
+# brand); switch
 # /opt/cryptpad/current atomically; restart cryptpad.service only when the
 # release or the rendered sso.js changed, or start it if it is not running
 # (cryptpad.service is never enabled by boot). Any failure exits non-zero with
@@ -123,6 +124,27 @@ prune_releases() {
 
 # ---- app preparation ----
 
+# The customize directory is writable by the service, so everything inside it is
+# written as that user: a planted symlink then reaches nothing root-only.
+as_app() {
+  runuser -u "$CRYPTPAD_USER" -- "$@"
+}
+
+# $1 = destination, $2 = label; content on stdin. Replaces the file atomically
+# and only when it differs.
+install_app_file() {
+  _install_app_tmp="$1.tmp.$$"
+  as_app mkdir -p "$(dirname "$1")"
+  as_app tee "$_install_app_tmp" >/dev/null
+  if as_app cmp -s "$_install_app_tmp" "$1"; then
+    as_app rm -f "$_install_app_tmp"
+    return 0
+  fi
+  as_app chmod 0644 "$_install_app_tmp"
+  as_app mv -f "$_install_app_tmp" "$1"
+  log "Installed $2"
+}
+
 # $1 = release dir. Persistent state lives under DATA_DIR; the release only
 # carries symlinks to it.
 link_data() {
@@ -151,16 +173,15 @@ ensure_application_config() {
   _ensure_ac_src="$1/app/customize.dist/application_config.js"
   [ -f "$_ensure_ac_src" ] || fail "$_ensure_ac_src not found"
   _ensure_ac_salt="$(random_hex)"
+  _ensure_ac_staged="$OPT_DIR/.application_config.$$"
   awk -v salt="$_ensure_ac_salt" '/^[[:space:]]*return AppConfig;/ { print "    AppConfig.loginSalt = \"" salt "\";"; print "    AppConfig.disableAnonymousPadCreation = true;"; print "    AppConfig.registeredOnlyTypes = AppConfig.availablePadTypes;" } { print }' \
-    "$_ensure_ac_src" >"$_ensure_ac_dest.tmp.$$"
-  grep -q 'AppConfig.loginSalt' "$_ensure_ac_dest.tmp.$$" || {
-    rm -f "$_ensure_ac_dest.tmp.$$"
+    "$_ensure_ac_src" >"$_ensure_ac_staged"
+  grep -q 'AppConfig.loginSalt' "$_ensure_ac_staged" || {
+    rm -f "$_ensure_ac_staged"
     fail "$_ensure_ac_src has no 'return AppConfig;' to extend"
   }
-  chmod 0644 "$_ensure_ac_dest.tmp.$$"
-  chown "$CRYPTPAD_USER:$CRYPTPAD_USER" "$_ensure_ac_dest.tmp.$$"
-  mv -f "$_ensure_ac_dest.tmp.$$" "$_ensure_ac_dest"
-  log "Created application_config.js"
+  install_app_file "$_ensure_ac_dest" application_config.js <"$_ensure_ac_staged"
+  rm -f "$_ensure_ac_staged"
 }
 
 # Copies the delivered translation overrides into the data volume's customize
@@ -168,18 +189,116 @@ ensure_application_config() {
 install_translations() {
   _install_tr_src="$CONFIG_DIR/messages.js"
   [ -f "$_install_tr_src" ] || fail "$_install_tr_src not found"
-  _install_tr_dir="$DATA_DIR/customize/translations"
-  _install_tr_dest="$_install_tr_dir/messages.js"
-  mkdir -p "$_install_tr_dir"
-  chown "$CRYPTPAD_USER:$CRYPTPAD_USER" "$_install_tr_dir"
-  if [ -f "$_install_tr_dest" ] && cmp -s "$_install_tr_src" "$_install_tr_dest"; then
+  install_app_file "$DATA_DIR/customize/translations/messages.js" translations <"$_install_tr_src"
+}
+
+# $1 = release dir. Prints, relative to the customize directory, each file the
+# delivered brand overrides. Favicons take the names the release ships.
+brand_targets() {
+  _brand_targets_src="$CONFIG_DIR/customize"
+  _brand_targets_dist="$1/app/customize.dist"
+  [ -d "$_brand_targets_src" ] || return 0
+  _brand_targets_less="$(cd "$_brand_targets_src" && find . -type f -name '*.less.append')"
+  while IFS= read -r _brand_targets_name; do
+    [ -n "$_brand_targets_name" ] || continue
+    _brand_targets_name="${_brand_targets_name#./}"
+    _brand_targets_name="${_brand_targets_name%.append}"
+    if [ -f "$_brand_targets_dist/$_brand_targets_name" ]; then
+      printf '%s\n' "$_brand_targets_name"
+    else
+      log "WARNING: the release has no $_brand_targets_name; theme not applied to it" >&2
+    fi
+  done <<EOF
+$_brand_targets_less
+EOF
+  for _brand_targets_name in CryptPad_logo.svg CryptPad_logo_grey.svg CryptPad_logo_hero.svg; do
+    if [ -f "$_brand_targets_src/$_brand_targets_name" ]; then
+      printf '%s\n' "$_brand_targets_name"
+    fi
+  done
+  if [ -f "$_brand_targets_src/favicon.png" ]; then
+    for _brand_targets_file in "$_brand_targets_dist"/favicon/main-favicon*.png \
+      "$_brand_targets_dist"/favicon/alt-favicon*.png "$_brand_targets_dist"/main-favicon.png; do
+      if [ -f "$_brand_targets_file" ]; then
+        printf '%s\n' "${_brand_targets_file#"$_brand_targets_dist"/}"
+      fi
+    done
+  fi
+  if [ -f "$_brand_targets_src/favicon.ico" ]; then
+    for _brand_targets_file in "$_brand_targets_dist"/favicon/*.ico "$_brand_targets_dist"/favicon.ico; do
+      if [ -f "$_brand_targets_file" ]; then
+        printf '%s\n' "${_brand_targets_file#"$_brand_targets_dist"/}"
+      fi
+    done
+  fi
+}
+
+# $1 = the current targets. Deletes what an earlier tick wrote and this one
+# does not. The service user can write the list, so it is not trusted to name
+# anything outside the brand.
+remove_stale_brand_files() {
+  _remove_stale_list="$DATA_DIR/customize/.brand-files"
+  [ -f "$_remove_stale_list" ] || return 0
+  _remove_stale_names="$(as_app cat "$_remove_stale_list")"
+  while IFS= read -r _remove_stale_name; do
+    case "$_remove_stale_name" in
+    "" | /* | *..* | application_config.js | translations/*) continue ;;
+    esac
+    printf '%s\n' "$1" | grep -qxF -- "$_remove_stale_name" && continue
+    as_app rm -f "$DATA_DIR/customize/$_remove_stale_name"
+    log "Removed $_remove_stale_name"
+  done <<EOF
+$_remove_stale_names
+EOF
+}
+
+# $1 = the current targets.
+record_brand_files() {
+  _record_brand_list="$DATA_DIR/customize/.brand-files"
+  if [ -z "$1" ]; then
+    as_app rm -f "$_record_brand_list"
     return 0
   fi
-  cp "$_install_tr_src" "$_install_tr_dest.tmp.$$"
-  chmod 0644 "$_install_tr_dest.tmp.$$"
-  chown "$CRYPTPAD_USER:$CRYPTPAD_USER" "$_install_tr_dest.tmp.$$"
-  mv -f "$_install_tr_dest.tmp.$$" "$_install_tr_dest"
-  log "Installed translations"
+  printf '%s\n' "$1" | as_app tee "$_record_brand_list.tmp.$$" >/dev/null
+  as_app mv -f "$_record_brand_list.tmp.$$" "$_record_brand_list"
+}
+
+# $1 = release dir, $2 = target. A theme is the release's file followed by the
+# delivered additions; anything else is a delivered file.
+brand_content() {
+  case "$2" in
+  *.less)
+    cat "$1/app/customize.dist/$2"
+    echo
+    cat "$CONFIG_DIR/customize/$2.append"
+    ;;
+  *.svg) cat "$CONFIG_DIR/customize/$2" ;;
+  *.png) cat "$CONFIG_DIR/customize/favicon.png" ;;
+  *.ico) cat "$CONFIG_DIR/customize/favicon.ico" ;;
+  esac
+}
+
+# $1 = release dir, $2 = target.
+write_brand_file() {
+  _write_brand_staged="$OPT_DIR/.brand.$$"
+  brand_content "$1" "$2" >"$_write_brand_staged"
+  install_app_file "$DATA_DIR/customize/$2" "$2" <"$_write_brand_staged"
+  rm -f "$_write_brand_staged"
+}
+
+# $1 = release dir. Runs every tick, so a new release's theme files get the
+# additions again. The list is recorded before the writes, so a failed tick
+# leaves no file that a later one cannot remove.
+install_brand() {
+  _install_brand_targets="$(brand_targets "$1")"
+  remove_stale_brand_files "$_install_brand_targets"
+  record_brand_files "$_install_brand_targets"
+  while IFS= read -r _install_brand_name; do
+    [ -n "$_install_brand_name" ] || continue
+    write_brand_file "$1" "$_install_brand_name"
+  done <<EOF
+$_install_brand_targets
+EOF
 }
 
 # Fetches the app client's secret. Stdout only; never logged.
@@ -258,6 +377,7 @@ converge_release() {
   link_data "$_converge_dir"
   ensure_application_config "$_converge_dir"
   install_translations
+  install_brand "$_converge_dir"
   render_sso
 
   if [ "$_converge_prev" != "$_converge_dir" ]; then

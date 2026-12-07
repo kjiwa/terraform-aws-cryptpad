@@ -8,8 +8,9 @@ Terraform module for self-hosting [CryptPad](https://cryptpad.org/), an end-to-e
 - One instance in an Auto Scaling group of one, on Spot unless `spot_enabled` is false. Amazon Linux 2023 on Graviton, kept current by the keel `ami-updater`.
 - A CloudFront distribution with one ACM certificate for the main and the sandbox hostname. CloudFront adds HSTS and nothing else: CryptPad's server sets its own CSP and cross-origin headers, and tells the two hostnames apart by the `Host` header, which the distribution forwards untouched.
 - keel's `vpc-origin-repoint`: the VPC origin, and a Lambda that repoints it at the replacement instance after every Spot reclaim or refresh. The Lambda rewrites only the VPC origin's domain name and id, so Terraform owns the rest of the distribution and reads the origin's domain from the running instance.
-- keel's `error-pages`: a private S3 origin that serves a static page for 502, 503 and 504, with the real status kept. A Spot reclaim, a refresh or a restart shows the page, with a "Try again" link and a refresh, instead of a bare 504. The pages replace every 502, 503 and 504 the distribution returns, including the application's own. `error_pages` sets the title and an optional stylesheet.
+- keel's `error-pages`: a private S3 origin that serves a static page for 502, 503 and 504, with the real status kept. A Spot reclaim, a refresh or a restart shows the page, with a "Try again" link and a refresh, instead of a bare 504. The pages replace every 502, 503 and 504 the distribution returns, including the application's own. `error_pages` sets the title and an optional stylesheet, which defaults to `theme_css`.
 - An uptime probe and a status page, from `terraform-aws-status-page`: a Lambda requests the main host every minute, an alarm on the result and the backup-failure rule email `alarm_email`, and `/_status/` on the main host shows uptime, incidents, changes and Spot warnings from CloudWatch, so it renders while CryptPad is down. The page is public and redacted, with no instance detail. Its alerts topic is the spine's one alarm topic, the `alarm_topic_arn` output, which the AMI updater, the watchdogs and a caller's own alarms notify too.
+- An optional brand: `theme_css`, `icon_svg` and `favicon` are delivered to the instance, which installs them over CryptPad's stock theme, logos and favicons. A change to any of them replaces the instance.
 - An encrypted EBS data volume with an AWS Backup plan (keel `data-volume`). Every user's encrypted data lives there.
 - A CodeBuild project that bundles CryptPad, the `cryptpad/sso` plugin and a Node.js runtime and publishes them to S3. The instance polls S3 and installs the release itself, so it needs no route to GitHub.
 
@@ -123,6 +124,8 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 | data\_volume\_snapshot\_id | Snapshot to create the data volume from when a deployment is first applied, for rebuilding from a backup. A live deployment restores as docs/restore.md describes. Null creates an empty volume. | `string` | `null` | no |
 | enforce\_mfa | Ask every user for a TOTP code at login, through CryptPad's mandatory two-factor setting. Whether it applies to sign-ins through the identity provider is unverified, so leave it off unless a test shows it does. | `bool` | `false` | no |
 | error\_pages | Title and optional stylesheet (theme\_css) of the 502, 503 and 504 pages CloudFront serves while the instance is down. | ```object({ title = optional(string, "Documents") theme_css = optional(string) })``` | `{}` | no |
+| favicon | Base64 of the PNG and ICO files that replace every CryptPad favicon. Null keeps the stock ones. | ```object({ png_base64 = string ico_base64 = string })``` | `null` | no |
+| icon\_svg | SVG markup for the CryptPad logos and the status page icon. Null keeps the stock ones. | `string` | `null` | no |
 | memory\_mib | Bounds in MiB on the instance's memory, each a power of two. The group launches the cheapest arm64 Graviton type with at least the current floor, and the fit watchdog moves the floor between min and max as measured memory use demands, replacing the instance each time. The default spans t4g.micro to t4g.large. | ```object({ min = number max = number })``` | ```{ "max": 8192, "min": 1024 }``` | no |
 | name | Prefix for resource names, and the Project tag value the instance, its IAM conditions and the repoint Lambda key on. | `string` | `"cryptpad"` | no |
 | rightsize\_min\_uptime\_hours | Minimum instance uptime before the rightsize watchdog may force a replacement, which bounds churn. | `number` | `3` | no |
@@ -130,6 +133,7 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 | spot\_enabled | Run the instance on Spot. False runs it On-Demand, at roughly three times the price and without reclaim outages. | `bool` | `true` | no |
 | sso\_drive\_key | Whether sign-in needs a personal CryptPad password: required (the default, so the server holds nothing that opens a drive), optional, or off (the server holds a per-account seed that opens the drive). | `string` | `"required"` | no |
 | sso\_plugin\_version | cryptpad/sso git tag the build installs. It must support the CryptPad version. | `string` | `"1.0.0"` | no |
+| theme\_css | Stylesheet whose :root colour tokens, and optional --font-body, restyle CryptPad and the error pages. Null keeps the stock themes. | `string` | `null` | no |
 
 ## Outputs
 

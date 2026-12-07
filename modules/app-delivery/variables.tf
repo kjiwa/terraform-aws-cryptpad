@@ -13,6 +13,6 @@ variable "desired_state" {
 }
 
 variable "config_objects" {
-  description = "Instance-side config and unit files, written to config/<key>. The map key becomes the S3 key suffix and the value is the object's content."
+  description = "Instance-side config and unit files, written to config/<key>. The map key becomes the S3 key suffix and the value is the object's content in base64."
   type        = map(string)
 }

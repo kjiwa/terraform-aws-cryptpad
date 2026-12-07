@@ -282,6 +282,14 @@ run "user_data_fetches_every_delivered_config_object" {
     condition     = strcontains(base64decode(aws_launch_template.this["arm64"].user_data), "infra.js config.js messages.js sso.base.json")
     error_message = "Boot must fetch each top-level config object, including the translation override."
   }
+  assert {
+    condition     = strcontains(base64decode(aws_launch_template.this["arm64"].user_data), "\"s3://$CONFIG_BUCKET/$CONFIG_PREFIX/app/customize/\" \\\n    \"$CONFIG_DIR/customize/\" --recursive")
+    error_message = "Boot must fetch every brand file, however many there are."
+  }
+  assert {
+    condition     = length(base64decode(aws_launch_template.this["arm64"].user_data)) <= 16384
+    error_message = "EC2 rejects user data over 16 KB."
+  }
 }
 
 run "user_data_writes_instance_env" {

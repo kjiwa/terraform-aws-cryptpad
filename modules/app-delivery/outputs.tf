@@ -22,3 +22,8 @@ output "build_project_name" {
   description = "CodeBuild project name."
   value       = aws_codebuild_project.build.name
 }
+
+output "config_hash" {
+  description = "Hash of every config object, known once all of them are written."
+  value       = sha256(jsonencode({ for key, object in aws_s3_object.config : key => object.source_hash }))
+}

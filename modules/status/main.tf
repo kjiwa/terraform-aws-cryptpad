@@ -26,4 +26,5 @@ module "core" {
 
   plugin_dir = "${path.module}/plugin"
   config_js  = file("${path.module}/config.js")
+  icon_svg   = var.icon_svg
 }
