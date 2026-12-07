@@ -46,19 +46,23 @@ define([
         ]);
     };
 
-    var bar = function () {
+    var home = function (common) {
         var mark = h('img.suite-mark', {
             src: '/customize/CryptPad_logo.svg?' + Config.requireConf.urlArgs,
             alt: '',
         });
-        return h('header.suite-bar', [
-            h('a.suite-home', { href: Suite.url }, [mark, h('span.suite-name', Suite.name)]),
-            switcher(),
-        ]);
+        var a = h('a.suite-home', { href: Suite.url }, [mark, h('span.suite-name', Suite.name)]);
+        if (common) { a.addEventListener('click', navigate(common, Suite.url)); }
+        return a;
+    };
+
+    var bar = function () {
+        return h('header.suite-bar', [home(), switcher()]);
     };
 
     return {
         bar: bar,
+        home: home,
         switcher: switcher,
         name: Suite.name,
         url: Suite.url,

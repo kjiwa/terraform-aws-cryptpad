@@ -129,7 +129,7 @@ publish_sources() {
 $_publish_sources_list
 EOF
   mkdir -p "$2/www/common/translations"
-  printf '{"type":{"drive":"CryptDrive"},"user_about":"About CryptPad","admin_x":"CryptPad admin"}\n' \
+  printf '{"type":{"drive":"CryptDrive"},"user_about":"About CryptPad","admin_x":"CryptPad admin","disabledApp":"Ask the administrator of this CryptPad.","error_embeddingDisabled":"Disabled for this CryptPad instance"}\n' \
     >"$2/www/common/translations/messages.json"
 }
 
@@ -490,10 +490,13 @@ www/common/toolbar.js" "$(customize_files)"
   _dir="$DATA/customize"
   assert_eq "patched from the release" "upstream-one" "$(head -n 1 "$_dir/www/common/toolbar.js")"
   assert_eq "titled loading screen" "<span>Docs</span>" "$(grep -F '<span>' "$_dir/loading.js")"
+  assert_eq "suite mark replaces the app link" "\$linkContainer.append(SuiteBar.home(Common));" \
+    "$(grep -F 'linkContainer.append' "$_dir/www/common/toolbar.js" | sed 's/^ *//')"
   assert_eq "switcher added" "1" "$(grep -c 'SuiteBar.switcher(Common)' "$_dir/www/common/toolbar.js")"
   assert_eq "both sign-outs go to the suite" "2" "$(grep -c 'SuiteBar.signOutUrl' "$_dir/www/common/common-ui-elements.js")"
   assert_eq "CryptDrive renamed" "1" "$(grep -c 'Messages\["type"\]\["drive"\] = "Drive";' "$_dir/translations/messages.js")"
   assert_eq "listed key renamed" "1" "$(grep -c '"About Docs"' "$_dir/translations/messages.js")"
+  assert_eq "this server, not this title" "2" "$(grep -c 'this server' "$_dir/translations/messages.js")"
   assert_eq "other keys kept" "0" "$(grep -c admin_x "$_dir/translations/messages.js" || true)"
   assert_eq "instance named" "example" "$(instance_names)"
 }

@@ -9,7 +9,8 @@ Needs a new apply; the apply replaces the instance.
 ### Added
 
 - `suite` (`name`, `url`, `apps`): CryptPad reads as one app of a suite.
-  - The toolbar and the sign-in, password and not-found pages show an app switcher. Footers are gone from CryptPad's information pages.
+  - The toolbar and the sign-in, password and not-found pages show the icon and suite name, linked to `url`, and an app switcher. In the toolbar they replace CryptPad's drive link. Footers are gone from CryptPad's information pages.
+  - Toolbar and drive buttons take the suite's secondary style, and the drive's New its primary one.
   - Log out lands on `<url>#/sign-out`.
   - A browser that asks the main host for `/`, `/index.html`, `/features.html` or `/contact.html` is redirected to `url` by a CloudFront function. A client that asks for no HTML, such as the uptime probe, still reaches CryptPad.
   - The instance is named after the suite, through the decree the admin panel writes.

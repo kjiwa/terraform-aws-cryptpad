@@ -60,6 +60,13 @@ html body .suite-bar {
     font-size: @text-md;
     line-height: 1.5;
 
+    .suite-switcher {
+        margin-left: @space-3;
+    }
+}
+
+// The wordmark, in the suite bar and in the app toolbar.
+html body .suite-bar, html body .cp-toolbar-top {
     a.suite-home {
         display: inline-flex;
         align-items: center;
@@ -68,7 +75,9 @@ html body .suite-bar {
         min-height: @target;
         color: @suite_text;
         font-family: @suite_display;
+        font-size: @text-md;
         font-weight: 700;
+        line-height: 1.5;
         text-decoration: none;
         .suite-focus();
     }
@@ -81,14 +90,11 @@ html body .suite-bar {
     .suite-name {
         .suite-ellipsis();
     }
-    .suite-switcher {
-        margin-left: @space-3;
-    }
 }
 
 // Hidden from sight only: the link keeps its name.
 @media (max-width: 23.99rem) {
-    html body .suite-bar .suite-name {
+    html body .suite-bar .suite-name, html body .cp-toolbar-top .suite-name {
         position: absolute;
         width: 1px;
         height: 1px;
@@ -345,10 +351,23 @@ html body .cp-toolbar-userlist-drawer + .cp-toolbar-top, html body .cp-toolbar-t
     background: @suite_surface;
     border-bottom: 1px solid @suite_border;
 
+    .cp-toolbar-link.cp-toolbar-link {
+        flex: none;
+        width: auto;
+        padding: 0 0 0 @space-3;
+    }
     .suite-switcher {
         order: 2;
         flex: none;
         margin: 0 @space-2;
+    }
+    // A long title is cut short instead of wrapping the bar.
+    .cp-toolbar-title {
+        min-width: 0;
+
+        .cp-toolbar-title-value {
+            .suite-ellipsis();
+        }
     }
 }
 
@@ -360,14 +379,13 @@ html body .cp-toolbar-userlist-drawer + .cp-toolbar-top, html body .cp-toolbar-t
             height: @bar;
             line-height: @bar;
         }
-        .cp-toolbar-link, .cp-toolbar-user .cp-toolbar-notifications, .cp-toolbar-user .cp-toolbar-maintenance {
+        .cp-toolbar-link {
+            height: @bar;
+        }
+        .cp-toolbar-user .cp-toolbar-notifications, .cp-toolbar-user .cp-toolbar-maintenance {
             width: @bar;
             height: @bar;
             line-height: @bar;
-        }
-        .cp-toolbar-link a.cp-toolbar-link-logo svg {
-            width: @mark;
-            height: @mark;
         }
         .cp-toolbar-user .cp-toolbar-user-dropdown {
             height: @bar;
@@ -408,10 +426,72 @@ html body .cp-toolbar-userlist-drawer + .cp-toolbar-top, html body .cp-toolbar-t
     html body .cp-toolbar-top {
         height: auto;
         min-height: @target;
+        flex-wrap: nowrap;
         align-items: center;
 
+        .cp-toolbar-link.cp-toolbar-link {
+            height: @target;
+        }
         .suite-switcher {
             margin: 0 @space-1;
+        }
+        // The filler would take half of the title's room.
+        .cp-toolbar-title ~ .cp-toolbar-top-filler {
+            display: none;
+        }
+        // The save state sits under the title, which leaves the title its width.
+        .cp-toolbar-title.cp-toolbar-title {
+            flex-flow: column;
+            justify-content: center;
+            height: @target;
+            margin: 0;
+
+            .cp-toolbar-title-value, .cp-toolbar-title-edit, .cp-toolbar-title-save, input {
+                height: @mark;
+                line-height: @mark;
+                padding-top: 0;
+                padding-bottom: 0;
+            }
+            .cp-toolbar-spinner {
+                min-width: 0;
+                height: @target - @mark;
+                line-height: @target - @mark;
+                .suite-ellipsis();
+            }
+        }
+    }
+}
+
+// The toolbar and drive buttons are the suite's secondary button, and the
+// drive's New its primary one. The child selectors leave drawer menus alone.
+.suite-secondary() {
+    border: 1px solid @suite_border;
+    border-radius: @suite_radius;
+    background-color: @suite_surface;
+    color: @suite_text;
+    .suite-focus();
+    &:hover {
+        border-color: @suite_border;
+        background-color: @suite_bg;
+        color: @suite_text;
+    }
+    &.cp-toolbar-button-active {
+        border-color: @suite_text;
+    }
+}
+
+html body .cp-toolbar-bottom [class*="cp-toolbar-bottom-"] {
+    & > button, & > span > button, & > .cp-dropdown-container > button {
+        .suite-secondary();
+    }
+    & > .cp-dropdown-container > button.cp-app-drive-toolbar-new {
+        border-color: @suite_accent;
+        background-color: @suite_accent;
+        color: @suite_on-accent;
+        &:hover {
+            border-color: mix(@suite_accent, @suite_text, 85%);
+            background-color: mix(@suite_accent, @suite_text, 85%);
+            color: @suite_on-accent;
         }
     }
 }

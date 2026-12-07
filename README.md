@@ -53,7 +53,8 @@ See [examples/minimal](examples/minimal). The identity provider needs a confiden
 
 `suite` names the product CryptPad belongs to, its home page and its apps. The instance then:
 
-- adds an app switcher to the toolbar and to the sign-in, password and not-found pages, and marks the app served on `hosts.main` as current;
+- shows the icon and `suite.name`, linked to `suite.url`, and an app switcher in the toolbar and on the sign-in, password and not-found pages, and marks the app served on `hosts.main` as current;
+- styles the toolbar and drive buttons as the suite's;
 - sends Log out to `<suite.url>#/sign-out`, which that page must treat as signing out of the identity provider;
 - names the instance after `suite.name`, and replaces CryptPad's own names with `title` and "Drive".
 

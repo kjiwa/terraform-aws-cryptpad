@@ -16,7 +16,9 @@ def titled: [
 
 def renamed($key):
   gsub("CryptDrive"; "Drive")
-  | if $key | IN(titled[]) then gsub("CryptPad"; $title) else . end;
+  | if $key | IN(titled[]) then
+      gsub("(?<this>[Tt]his) CryptPad( instance)?"; "\(.this) server") | gsub("CryptPad"; $title)
+    else . end;
 
 [ paths(strings) as $path
   | getpath($path) as $old
