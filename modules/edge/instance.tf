@@ -8,9 +8,9 @@ data "aws_instances" "app" {
 }
 
 # The plural data source exposes ids, not the private DNS name the origin's
-# domain_name needs. The count is fixed because the ids are unknown on the
-# first apply, and the precondition runs before the read, which would
-# otherwise fail with the provider's own message. A placeholder would be
+# domain_name needs. The ids are unknown on the first apply, so there is no count; the
+# precondition runs before the read, which would otherwise fail with the
+# provider's own message. A placeholder would be
 # written to the live distribution, so there is none: the VPC origin cannot be
 # created without an instance either.
 data "aws_instance" "app" {
