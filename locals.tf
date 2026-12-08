@@ -87,19 +87,26 @@ locals {
   # An SVG with no size of its own adds no width to the logo's flex row, which then sits off centre.
   loading_logo = var.icon_svg == null ? "" : "#cp-loading .cp-loading-logo img { height: 60px; }\n"
 
+  # CryptPad's LESS variables cannot read custom properties, so they restate the
+  # kit's control text size and radius. tests/chrome holds the result to the kit.
+  kit_scale = { control_text = "0.875rem", radius = "0.5rem" }
+
   # Keyed by path under the instance's customize directory, base64 content. The
   # converge script appends each .less.append to the bundle's file.
   brand_files = merge(
     {
       for file, scheme in { "colortheme.less" = "light", "colortheme-dark.less" = "dark" } :
-      "src/less2/include/${file}.append" => base64encode(templatefile("${path.module}/templates/colortheme.less.tftpl", {
-        scheme  = scheme
-        color   = local.theme_colors[scheme]
-        focus   = try(element(regexall("#[0-9a-fA-F]{6}", local.theme_tokens["focus"]), scheme == "light" ? 0 : 1), local.theme_colors[scheme]["accent"])
-        font    = lookup(local.theme_tokens, "font-body", null)
-        display = lookup(local.theme_tokens, "font-display", null)
-        radius  = lookup(local.theme_tokens, "radius", null)
-      })) if var.theme_css != null
+      "src/less2/include/${file}.append" => base64encode(join("", [
+        var.theme_css == null ? "" : templatefile("${path.module}/templates/colortheme.less.tftpl", {
+          scheme  = scheme
+          color   = local.theme_colors[scheme]
+          focus   = try(element(regexall("#[0-9a-fA-F]{6}", local.theme_tokens["focus"]), scheme == "light" ? 0 : 1), local.theme_colors[scheme]["accent"])
+          font    = lookup(local.theme_tokens, "font-body", null)
+          display = lookup(local.theme_tokens, "font-display", null)
+          radius  = lookup(local.theme_tokens, "radius", null)
+        }),
+        var.suite == null ? "" : "@colortheme_app-font-size: ${local.kit_scale.control_text};\n",
+      ])) if var.theme_css != null || var.suite != null
     },
     {
       for file, content in {
@@ -120,6 +127,12 @@ locals {
       for file in fileset("${path.module}/build/app/customize", "*") :
       file => filebase64("${path.module}/build/app/customize/${file}") if var.suite != null
     },
+    { for file in ["suite-kit.css"] : file => base64encode(var.suite_css) if var.suite != null },
+    # The kit's control size for CryptPad's own buttons and corners.
+    {
+      for file in ["src/less2/include/variables.less.append"] :
+      file => base64encode("@variables_radius: ${lookup(local.theme_tokens, "radius", local.kit_scale.radius)};\n@variables_button-font-size: ${local.kit_scale.control_text};\n") if var.suite != null
+    },
     # suite.less also styles pages that load none of the apps' stylesheets.
     {
       for file in ["suite-fonts.less"] :
@@ -138,17 +151,15 @@ locals {
   )
 
   home_url = try(var.suite.url, null)
-  # The suite app served on this host, which the switchers mark as current.
-  current_app = try([for app in var.suite.apps : app.name if split("/", app.url)[2] == var.hosts.main][0], null)
 
   error_pages = {
     title = coalesce(var.error_pages.title, var.title)
     # The pages need --focus, which theme_css may leave out and may replace.
-    theme_css   = var.error_pages.theme_css != null || var.theme_css == null ? var.error_pages.theme_css : "${var.theme_css}\n:where(:root) { --focus: var(--accent); }\n"
-    suite       = var.suite
-    current_app = local.current_app
-    icon_svg    = var.icon_svg
-    fonts       = var.fonts
+    theme_css = var.error_pages.theme_css != null || var.theme_css == null ? var.error_pages.theme_css : "${var.theme_css}\n:where(:root) { --focus: var(--accent); }\n"
+    suite     = var.suite == null ? null : { name = var.suite.name, url = var.suite.url }
+    suite_css = var.suite == null ? null : var.suite_css
+    icon_svg  = var.icon_svg
+    fonts     = var.fonts
   }
 
   # The status page's token names, with theme_css values passed through, so

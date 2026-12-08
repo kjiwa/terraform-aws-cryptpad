@@ -53,14 +53,17 @@ See [examples/minimal](examples/minimal). The identity provider needs a confiden
 
 `suite` names the product CryptPad belongs to, its home page and its apps. The instance then:
 
-- shows the icon and `suite.name`, linked to `suite.url`, and an app switcher in the toolbar and on the sign-in, password and not-found pages, and marks the app served on `hosts.main` as current;
-- styles the toolbar and drive buttons as the suite's;
+- shows the icon and `suite.name`, linked to `suite.url`, on the toolbar and on the sign-in, password, information and not-found pages. The toolbar adds a menu button naming the current app, the one served on `hosts.main`, that lists Home and the apps; the other pages show the home link only;
+- sizes the toolbar, menus, buttons, drive tree and gate pages from the suite kit, `suite_css`, which is the stylesheet every app of the suite shares, so the bars of the apps match;
+- shows the account as a square button, with the name and address in its panel;
 - sends the toolbar menu's Log out to `<suite.url>#/sign-out`, which that page must treat as signing out of the identity provider (Settings' "Log out everywhere" and account deletion end only the CryptPad session);
-- names the instance after `suite.name`, and replaces CryptPad's own names with `title` and "Drive".
+- names the instance after `suite.name`, and replaces CryptPad's own names with `title` and "Drive" in English and in every language the release offers.
 
 CloudFront redirects a browser from the main host's `/`, `/index.html`, `/features.html` and `/contact.html` to `suite.url`. The error pages' "Try again" link points at `/`, so it lands there too.
 
-The switcher, the names and the not-found page come from edits the converge script makes to copies of the release's own files, listed in `build/app/instance/brand-patches.json`. A release that no longer matches an edit keeps its own file and the converge log says so. `scripts/check-brand-anchors.sh` checks the edits against the default `cryptpad_version`.
+The switcher, the names and the not-found page come from edits the converge script makes to copies of the release's own files, listed in `build/app/instance/brand-patches.json`. A release that no longer matches an edit keeps its own file and the converge log says so. `scripts/check-brand-anchors.sh` checks the edits and every language against the default `cryptpad_version`.
+
+`tests/chrome` builds a CryptPad the way an instance installs it and asserts in Chromium that the toolbar, menus and drive match the kit's tokens: `sh tests/chrome/install.sh && node --test tests/chrome/chrome.test.mjs`. `tests/chrome/suite-kit.ref` pins the kit it fetches.
 
 Removing `suite` removes the edits at the next replacement. The instance keeps its name until the admin panel changes it. A document's tab title stays the document's name, as CryptPad sets it.
 
@@ -151,6 +154,7 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 | sso\_drive\_key | Whether sign-in needs a personal CryptPad password: required (the default, so the server holds nothing that opens a drive), optional, or off (the server holds a per-account seed that opens the drive). | `string` | `"required"` | no |
 | sso\_plugin\_version | cryptpad/sso git tag the build installs. It must support the CryptPad version. | `string` | `"1.0.0"` | no |
 | suite | Suite CryptPad belongs to (object): its name, its home url, and the apps listed after Home in the order given; every url is an https:// URL and the home url has no #. It adds the app switcher, names the instance, sends sign-out and the root to the home url and replaces CryptPad's names. null keeps CryptPad as it ships. | ```object({ name = string url = string apps = optional(list(object({ name = string url = string })), []) })``` | `null` | no |
+| suite\_css | The suite kit stylesheet (string) that sizes the toolbar, menus, buttons and gate pages; its first line must be /* suite-kit 1 */. Required with suite. | `string` | `null` | no |
 | theme\_css | Stylesheet whose :root colour tokens, and optional --font-body, --font-display, --focus and --radius, restyle CryptPad, the error pages and the status page. Null keeps the stock themes. | `string` | `null` | no |
 | title | Name of this application, on the error and status pages and, with a suite, in place of CryptPad's. | `string` | `"Docs"` | no |
 

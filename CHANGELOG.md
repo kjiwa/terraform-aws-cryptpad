@@ -2,6 +2,24 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.10.0] - 2026-12-07
+
+Needs a new apply; the apply replaces the instance.
+
+### Added
+
+- `suite_css`: the suite kit stylesheet, required with `suite`. The toolbar, menus, buttons, drive tree and gate pages take their metrics from it, and the error and status pages take it too.
+- The switcher is one menu button naming the current app, built on CryptPad's own dropdown. The account is a square button; its panel opens with the account's name and address.
+- The not-found page is a gate card.
+- With `suite`, "CryptDrive" and "CryptPad" are renamed in every language the release offers. `scripts/check-brand-anchors.sh` checks each one.
+- A Chromium test of the rendered toolbar against the kit, in `tests/chrome` and the `chrome` CI job.
+
+### Changed
+
+- The toolbar is 1px taller than the kit's bar height, to include its border. The title starts after the switcher and shares one row with the save state. Below 30rem the wordmark and the title's pencil are hidden, so the title has the room.
+- Buttons are sentence case at the kit's control size; the drive tree is `--sidebar` wide.
+- The error pages' `suite` is `{ name, url }`, and the error pages and status page pin keel v0.11.0 and status-page v0.15.0.
+
 ## [0.9.1] - 2026-12-07
 
 Needs a new apply; the apply replaces the instance.

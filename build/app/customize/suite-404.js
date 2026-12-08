@@ -10,10 +10,10 @@ define([
     document.title = 'Page not found - ' + Suite.name;
     document.body.classList.add('suite-page');
     document.body.appendChild(Suite.bar());
-    document.body.appendChild(h('main.suite-main', h('section.suite-gate', [
+    document.body.appendChild(h('main', h('section.gate', h('div.gate-body', [
         h('h1', 'Page not found'),
-        h('p.suite-lede', Messages.four04_pageNotFound),
-        h('a.suite-primary', { href: drive }, Messages.header_logoTitle),
-        h('p.suite-note', h('a', { href: Suite.url }, 'Back to ' + Suite.name)),
-    ])));
+        h('p.lede', Messages.four04_pageNotFound),
+        h('a.button.primary', { href: drive }, Messages.header_logoTitle),
+        h('p.gate-note', h('a', { href: Suite.url }, 'Back to ' + Suite.name)),
+    ]))));
 });

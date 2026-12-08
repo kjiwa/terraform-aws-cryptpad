@@ -256,6 +256,22 @@ variable "suite" {
   }
 }
 
+variable "suite_css" {
+  description = "The suite kit stylesheet (string) that sizes the toolbar, menus, buttons and gate pages; its first line must be /* suite-kit 1 */. Required with suite."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.suite_css == null || startswith(var.suite_css, "/* suite-kit 1 */")
+    error_message = "suite_css must start with the line /* suite-kit 1 */, because that line names the kit version the toolbar and pages are written for."
+  }
+
+  validation {
+    condition     = var.suite == null || var.suite_css != null
+    error_message = "suite_css is required when suite is set, because the toolbar, menus and gate pages take their styles from the kit."
+  }
+}
+
 variable "fonts" {
   description = "Web fonts CryptPad, the error pages and the status page serve and declare (list of objects); theme_css names the families it uses."
   type = list(object({

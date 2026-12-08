@@ -193,12 +193,41 @@ suite_title() {
   jq -er '.title' "$SUITE_FILE"
 }
 
-# $1 = release dir. Prints the delivered override with the release's English
-# strings renamed to the suite's.
+# $1 = the translation file to extend, $2 = the release's strings for it.
+# Prints the file with those strings renamed to the suite's.
 renamed_translations() {
   _renamed_title="$(suite_title)" || return 1
-  jq -j --arg title "$_renamed_title" --rawfile source "$CONFIG_DIR/messages.js" \
-    -f "$LIB_DIR/brand-messages.jq" "$1/app/www/common/translations/messages.json"
+  jq -j --arg title "$_renamed_title" --rawfile source "$1" \
+    -f "$LIB_DIR/brand-messages.jq" "$2"
+}
+
+# $1 = release dir, $2 = language. A person's chosen language loads its own
+# override, so each one carries the suite's names.
+renamed_language() {
+  renamed_translations "$1/app/customize.dist/translations/messages.$2.js" \
+    "$1/app/www/common/translations/messages.$2.json"
+}
+
+# $1 = release dir. Prints the override of each language the release offers.
+language_targets() {
+  [ -f "$SUITE_FILE" ] || return 0
+  _language_targets_names="$(sed -n "/^var map = {/,/^};/s/^[[:space:]]*'\([^']*\)':.*/\1/p" \
+    "$1/app/customize.dist/messages.js")" || {
+    log "WARNING: cannot read the release's languages; they keep CryptPad's names" >&2
+    return 0
+  }
+  while IFS= read -r _language_targets_name; do
+    case "$_language_targets_name" in
+    "" | *[!A-Za-z0-9_-]*) continue ;;
+    esac
+    if renamed_language "$1" "$_language_targets_name" >/dev/null 2>&1; then
+      printf 'translations/messages.%s.js\n' "$_language_targets_name"
+    else
+      log "WARNING: cannot rename the $_language_targets_name translations; the release's own stay" >&2
+    fi
+  done <<EOF
+$_language_targets_names
+EOF
 }
 
 # $1 = release dir. Writes the translation override into the data volume's
@@ -208,7 +237,7 @@ install_translations() {
   [ -f "$_install_tr_src" ] || fail "$_install_tr_src not found"
   _install_tr_staged="$OPT_DIR/.messages.$$"
   if [ -f "$SUITE_FILE" ]; then
-    if renamed_translations "$1" >"$_install_tr_staged"; then
+    if renamed_translations "$CONFIG_DIR/messages.js" "$1/app/www/common/translations/messages.json" >"$_install_tr_staged"; then
       _install_tr_src="$_install_tr_staged"
     else
       log "WARNING: could not rename the release's translations; they keep CryptPad's names"
@@ -268,6 +297,7 @@ brand_targets() {
 $_brand_targets_less
 EOF
   suite_targets "$1"
+  language_targets "$1"
   for _brand_targets_file in "$_brand_targets_src"/fonts/*.woff2; do
     if [ -f "$_brand_targets_file" ]; then
       printf '%s\n' "${_brand_targets_file#"$_brand_targets_src"/}"
@@ -304,7 +334,9 @@ remove_stale_brand_files() {
   _remove_stale_names="$(as_app cat "$_remove_stale_list")"
   while IFS= read -r _remove_stale_name; do
     case "$_remove_stale_name" in
-    "" | /* | *..* | application_config.js | translations/*) continue ;;
+    "" | /* | *..* | application_config.js | translations/messages.js) continue ;;
+    translations/messages.*.js) ;;
+    translations/*) continue ;;
     esac
     printf '%s\n' "$1" | grep -qxF -- "$_remove_stale_name" && continue
     as_app rm -f "$DATA_DIR/customize/$_remove_stale_name"
@@ -339,6 +371,10 @@ brand_content() {
     case "$2" in
     *.png) cat "$CONFIG_DIR/customize/favicon.png" ;;
     *.ico) cat "$CONFIG_DIR/customize/favicon.ico" ;;
+    translations/messages.*.js)
+      _brand_content_lang="${2#translations/messages.}"
+      renamed_language "$1" "${_brand_content_lang%.js}"
+      ;;
     *) patched_content "$1" "$2" ;;
     esac
   fi

@@ -131,6 +131,12 @@ EOF
   mkdir -p "$2/www/common/translations"
   printf '{"type":{"drive":"CryptDrive"},"user_about":"About CryptPad","admin_x":"CryptPad admin","disabledApp":"Ask the administrator of this CryptPad.","error_embeddingDisabled":"Disabled for this CryptPad instance"}\n' \
     >"$2/www/common/translations/messages.json"
+  printf '%s\n' "var map = {" "    'de': 'Deutsch'," "    //'el': 'Greek'," "};" >"$2/customize.dist/messages.js"
+  mkdir -p "$2/customize.dist/translations"
+  printf "define(['/common/translations/messages.de.js'], function (Messages) {\n    return Messages;\n});\n" \
+    >"$2/customize.dist/translations/messages.de.js"
+  printf '{"type":{"drive":"CryptDrive"},"user_about":"Über CryptPad","admin_x":"CryptPad-Verwaltung"}\n' \
+    >"$2/www/common/translations/messages.de.json"
 }
 
 # deliver_suite NAME: what boot fetches for a suite.
@@ -165,6 +171,7 @@ JS
   publish_dist "$1" "$WORK/src/app/customize.dist"
   publish_sources "$1" "$WORK/src/app"
   [ -z "${BROKEN_SOURCE:-}" ] || printf 'rewritten upstream\n' >"$WORK/src/app/$BROKEN_SOURCE"
+  [ -z "${MISSING_SOURCE:-}" ] || rm -f "$WORK/src/app/$MISSING_SOURCE"
   tar -czf "$STUB/get/artifacts/$1.tar.gz" -C "$WORK/src" node app
   _publish_out="$(sha256sum "$STUB/get/artifacts/$1.tar.gz")"
   _publish_sha="${_publish_out%% *}"
@@ -485,6 +492,7 @@ suite-fonts.less
 suite.js
 suite.json
 suite.less
+translations/messages.de.js
 translations/messages.js
 www/common/common-ui-elements.js
 www/common/toolbar.js" "$(customize_files)"
@@ -495,13 +503,16 @@ www/common/toolbar.js" "$(customize_files)"
   assert_eq "tab titled before the app loads" "1" "$(grep -cF "document.title = 'Docs';" "$_dir/pre-loading.js")"
   assert_eq "suite mark replaces the app link" "\$linkContainer.append(SuiteBar.home(Common));" \
     "$(grep -F 'linkContainer.append' "$_dir/www/common/toolbar.js" | sed 's/^ *//')"
-  assert_eq "switcher added" "1" "$(grep -c 'SuiteBar.switcher(Common)' "$_dir/www/common/toolbar.js")"
+  assert_eq "switcher added" "1" "$(grep -c 'SuiteBar.switcher(Common, UIElements)' "$_dir/www/common/toolbar.js")"
   assert_eq "both sign-outs go to the suite" "2" "$(grep -c 'SuiteBar.signOutUrl' "$_dir/www/common/common-ui-elements.js")"
   assert_eq "CryptDrive renamed" "1" "$(grep -c 'Messages\["type"\]\["drive"\] = "Drive";' "$_dir/translations/messages.js")"
   assert_eq "listed key renamed" "1" "$(grep -c '"About Docs"' "$_dir/translations/messages.js")"
   assert_eq "this server, not this title" "2" "$(grep -c 'this server' "$_dir/translations/messages.js")"
   assert_eq "other keys kept" "0" "$(grep -c admin_x "$_dir/translations/messages.js" || true)"
   assert_eq "instance named" "example" "$(instance_names)"
+  assert_eq "language renamed" "1" "$(grep -c '"Über Docs"' "$_dir/translations/messages.de.js")"
+  assert_eq "language keeps the template" "1" "$(grep -c "messages.de.js'\], function (Messages) {" "$_dir/translations/messages.de.js")"
+  assert_eq "unmapped language skipped" "no" "$([ -e "$_dir/translations/messages.el.js" ] && echo yes || echo no)"
 }
 
 test_instance_name_is_set_once_and_follows_the_suite() {
@@ -540,6 +551,29 @@ test_missing_anchor_keeps_the_upstream_file() {
   assert_eq "logged" "1" "$(grep -c 'WARNING.*www/common/toolbar.js' "$WORK/out")"
   assert_eq "no override" "no" "$([ -e "$DATA/customize/www/common/toolbar.js" ] && echo yes || echo no)"
   assert_eq "the others are patched" "yes" "$([ -e "$DATA/customize/pages.js" ] && echo yes || echo no)"
+}
+
+test_broken_language_template_keeps_the_upstream_language() {
+  reset
+  BROKEN_SOURCE=customize.dist/translations/messages.de.js
+  publish one >/dev/null
+  BROKEN_SOURCE=""
+  deliver_suite example
+  assert_eq "exit status" "exit=0" "$(converge)"
+  assert_eq "logged" "1" "$(grep -c 'WARNING.*de translations' "$WORK/out")"
+  assert_eq "no override" "no" "$([ -e "$DATA/customize/translations/messages.de.js" ] && echo yes || echo no)"
+}
+
+test_missing_language_map_keeps_the_upstream_languages() {
+  reset
+  MISSING_SOURCE=customize.dist/messages.js
+  publish one >/dev/null
+  MISSING_SOURCE=""
+  deliver_suite example
+  assert_eq "exit status" "exit=0" "$(converge)"
+  assert_eq "logged" "1" "$(grep -c "WARNING: cannot read the release's languages" "$WORK/out")"
+  assert_eq "no override" "no" "$([ -e "$DATA/customize/translations/messages.de.js" ] && echo yes || echo no)"
+  assert_eq "the rest of the brand is installed" "yes" "$([ -e "$DATA/customize/suite.js" ] && echo yes || echo no)"
 }
 
 test_missing_translations_catalogue_keeps_the_override() {
@@ -596,6 +630,8 @@ main() {
   test_instance_name_is_set_once_and_follows_the_suite
   test_no_suite_changes_nothing
   test_missing_anchor_keeps_the_upstream_file
+  test_broken_language_template_keeps_the_upstream_language
+  test_missing_language_map_keeps_the_upstream_languages
   test_missing_translations_catalogue_keeps_the_override
   test_withdrawn_suite_is_removed
   test_missing_pointer_fails

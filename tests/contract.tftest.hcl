@@ -49,6 +49,7 @@ variables {
   }
   node_version = "24.11.1"
   alarm_email  = "alerts@example.com"
+  suite_css    = "/* suite-kit 1 */\n:root { --bar: 3.5rem; }\n"
 }
 
 run "single_sign_on_is_mandatory_and_carries_no_secret" {
@@ -600,7 +601,7 @@ run "without_a_suite_nothing_is_renamed_or_redirected" {
   }
 
   assert {
-    condition     = local.home_url == null && local.error_pages.suite == null && local.error_pages.current_app == null
+    condition     = local.home_url == null && local.error_pages.suite == null && local.error_pages.suite_css == null
     error_message = "Without a suite there is no redirect and no bar."
   }
   assert {
@@ -674,8 +675,8 @@ run "suite_reaches_the_error_and_status_pages" {
   }
 
   assert {
-    condition     = local.error_pages.suite.name == "example" && local.error_pages.current_app == "Docs" && length(local.error_pages.fonts) == 1
-    error_message = "The error pages show the bar with the app on this host marked current."
+    condition     = local.error_pages.suite == { name = "example", url = "https://example.com/" } && startswith(local.error_pages.suite_css, "/* suite-kit 1 */") && length(local.error_pages.fonts) == 1
+    error_message = "The error pages take the suite's name and home and the kit, and show the bar with the home link only."
   }
   assert {
     condition     = local.status_theme.surface == "light-dark(#fafafa, #101010)" && local.status_theme.card == "light-dark(#ffffff, #1a1a1a)" && local.status_theme["on-surface"] == "light-dark(#111111, #eeeeee)" && local.status_theme.secondary == "light-dark(#0a7d4b, #3ddc91)" && local.status_theme.font == "\"Mono\", monospace"
@@ -722,6 +723,82 @@ run "fonts_are_served_and_declared" {
     condition     = strcontains(base64decode(local.delivery_objects["app/customize/src/less2/include/colortheme-dark.less.append"]), "@suite_surface: #1a1a1a;")
     error_message = "The bar takes its colours from the theme."
   }
+}
+
+run "the_kit_is_delivered_beside_the_suite" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    suite = {
+      name = "example"
+      url  = "https://example.com/"
+      apps = [{ name = "Docs", url = "https://docs.example.com/login/" }]
+    }
+    theme_css = ":root { --bg: light-dark(#fafafa, #101010); --surface: light-dark(#ffffff, #1a1a1a); --text: light-dark(#111111, #eeeeee); --muted: light-dark(#666666, #999999); --border: light-dark(#cccccc, #333333); --accent: light-dark(#0a7d4b, #3ddc91); --on-accent: light-dark(#fffffe, #000001); }"
+  }
+
+  assert {
+    condition     = base64decode(local.delivery_objects["app/customize/suite-kit.css"]) == var.suite_css
+    error_message = "The kit reaches the instance byte for byte."
+  }
+  assert {
+    condition     = strcontains(base64decode(local.delivery_objects["app/customize/suite.less"]), "@import (inline) \"/customize/suite-kit.css\";")
+    error_message = "The stylesheet takes the kit in whole."
+  }
+  assert {
+    condition     = strcontains(base64decode(local.delivery_objects["app/customize/src/less2/include/variables.less.append"]), "@variables_radius")
+    error_message = "The scale reaches CryptPad's own variables."
+  }
+}
+
+run "a_suite_without_a_theme_takes_the_kit_scale" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    suite = {
+      name = "example"
+      url  = "https://example.com/"
+      apps = [{ name = "Docs", url = "https://docs.example.com/login/" }]
+    }
+  }
+
+  assert {
+    condition     = alltrue([for file in ["colortheme.less", "colortheme-dark.less"] : base64decode(local.delivery_objects["app/customize/src/less2/include/${file}.append"]) == "@colortheme_app-font-size: 0.875rem;\n"])
+    error_message = "Without a theme the apps still take the kit's control text size, and nothing else."
+  }
+}
+
+run "rejects_a_suite_without_the_kit" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    suite     = { name = "example", url = "https://example.com/", apps = [{ name = "Docs", url = "https://docs.example.com/login/" }] }
+    suite_css = null
+  }
+
+  expect_failures = [var.suite_css]
+}
+
+run "rejects_a_kit_of_another_version" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    suite_css = "/* suite-kit 2 */\n"
+  }
+
+  expect_failures = [var.suite_css]
 }
 
 run "rejects_a_plaintext_suite_url" {

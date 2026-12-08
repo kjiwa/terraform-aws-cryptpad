@@ -22,28 +22,34 @@ define([
         };
     };
 
-    var anchor = function (cls, link, common) {
+    var option = function (link, common) {
         var attributes = { href: link.url };
         if (link.current) { attributes['aria-current'] = 'page'; }
-        var a = h('a.' + cls, attributes, h('span', link.name));
-        if (common) { a.addEventListener('click', navigate(common, link.url)); }
-        return a;
+        return {
+            tag: 'a',
+            attributes: attributes,
+            content: link.name,
+            action: function (e) {
+                navigate(common, link.url)(e);
+                return true;
+            },
+        };
     };
 
-    var list = function (selector, cls, common) {
-        return h(selector, links.map(function (link) {
-            return h('li', anchor(cls, link, common));
-        }));
-    };
-
-    var switcher = function (common) {
-        return h('nav.suite-switcher', { 'aria-label': 'Apps' }, [
-            list('ul.suite-links', 'suite-navlink', common),
-            h('details.suite-menu', [
-                h('summary', h('span', current ? current.name : 'Apps')),
-                list('ul.suite-menu-list', 'suite-menu-item', common),
-            ]),
-        ]);
+    // The toolbar's own dropdown, so the menu keeps CryptPad's keyboard and focus handling.
+    var switcher = function (common, UIElements) {
+        var name = current ? current.name : 'Apps';
+        var nav = UIElements.createDropdown({
+            container: h('nav.suite-switcher.cp-dropdown-container', { 'aria-label': 'Switch app' }),
+            buttonCls: 'suite-switch',
+            text: name,
+            options: links.map(function (link) { return option(link, common); }),
+        })[0];
+        // A buttonTitle would also show as a tooltip; the name alone is wanted.
+        var button = nav.querySelector('button.suite-switch');
+        button.removeAttribute('title');
+        button.setAttribute('aria-label', name + ', switch app');
+        return nav;
     };
 
     var home = function (common) {
@@ -57,7 +63,7 @@ define([
     };
 
     var bar = function () {
-        return h('header.suite-bar', [home(), switcher()]);
+        return h('header.suite-bar', home());
     };
 
     return {
