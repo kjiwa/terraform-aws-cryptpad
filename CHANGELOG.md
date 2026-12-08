@@ -8,7 +8,7 @@ Needs a new apply. The apply changes the response headers policy in place.
 
 ### Changed
 
-- HSTS lasts two years and sends `includeSubDomains` and `preload`, so every subdomain of the main and sandbox hostnames must serve HTTPS.
+- HSTS lasts two years and sends `includeSubDomains`, so every subdomain of the main and sandbox hostnames must serve HTTPS.
 
 ## [0.12.0] - 2026-12-08
 
