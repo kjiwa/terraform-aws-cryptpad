@@ -55,18 +55,31 @@ run "config_names_the_page_after_the_title" {
 run "fonts_add_their_paths" {
   command = plan
   variables {
-    fonts       = [{ family = "Plex Mono", weight = 400, woff2_base64 = "d09GMgABAAA=" }]
-    suite       = { name = "example", url = "https://example.com/", apps = [{ name = "Docs", url = "https://docs.example.com/" }] }
-    current_app = "Docs"
-    theme       = { surface = "#fafafa" }
+    fonts     = [{ family = "Plex Mono", weight = 400, woff2_base64 = "d09GMgABAAA=" }]
+    suite     = { name = "example", url = "https://example.com/" }
+    suite_css = "/* suite-kit 1 */\n"
+    theme     = { surface = "#fafafa" }
   }
 
   assert {
-    condition     = toset([for b in output.behaviors : b.path_pattern]) == toset(["/_status", "/_status/", "/_status/config.js", "/_status/icon.svg", "/_status/fonts/plex-mono-400.woff2", "/_status/data", "/_status/series", "/_status/public"])
-    error_message = "Each font is one more exact path."
+    condition     = toset([for b in output.behaviors : b.path_pattern]) == toset(["/_status", "/_status/", "/_status/config.js", "/_status/icon.svg", "/_status/fonts/plex-mono-400.woff2", "/_status/suite.css", "/_status/data", "/_status/series", "/_status/public"])
+    error_message = "Each font and the kit are one more exact path."
   }
   assert {
-    condition     = strcontains(local.config_js, "current_app: \"Docs\"") && strcontains(local.config_js, "\"surface\":\"#fafafa\"") && strcontains(local.config_js, "\"url\":\"https://example.com/\"")
+    condition     = strcontains(local.config_js, "\"surface\":\"#fafafa\"") && strcontains(local.config_js, "\"url\":\"https://example.com/\"")
     error_message = "The config carries the suite and the theme tokens."
+  }
+}
+
+run "the_kit_is_served_beside_the_config" {
+  command = plan
+  variables {
+    suite     = { name = "example", url = "https://example.com/" }
+    suite_css = "/* suite-kit 1 */\n"
+  }
+
+  assert {
+    condition     = contains([for b in output.behaviors : b.path_pattern], "/_status/suite.css") && !contains([for b in output.behaviors : b.path_pattern], "/_status/fonts/plex-mono-400.woff2")
+    error_message = "suite_css adds the kit's own exact path and nothing else."
   }
 }

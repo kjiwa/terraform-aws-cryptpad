@@ -111,8 +111,8 @@ module "status" {
   icon_svg                     = var.icon_svg
   fonts                        = var.fonts
   title                        = var.title
-  suite                        = var.suite
-  current_app                  = local.current_app
+  suite                        = var.suite == null ? null : { name = var.suite.name, url = var.suite.url }
+  suite_css                    = var.suite == null ? null : var.suite_css
   theme                        = local.status_theme
 }
 

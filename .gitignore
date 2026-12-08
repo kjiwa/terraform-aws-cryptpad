@@ -11,3 +11,4 @@ node_modules/
 .claude/
 modules/*/desired.zip
 __pycache__/
+tests/chrome/.work/

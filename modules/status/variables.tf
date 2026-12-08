@@ -46,20 +46,16 @@ variable "title" {
 }
 
 variable "suite" {
-  description = "Suite bar above the page: the suite's name, home url and apps. Null shows no bar."
+  description = "Suite bar above the page: the suite's name and home url. Null shows no bar."
   type = object({
     name = string
     url  = string
-    apps = optional(list(object({
-      name = string
-      url  = string
-    })), [])
   })
   default = null
 }
 
-variable "current_app" {
-  description = "Name of the suite app the page belongs to, which the bar marks as current."
+variable "suite_css" {
+  description = "The suite kit stylesheet (string) the page links to draw its bar; its first line must be /* suite-kit 1 */. Null serves none."
   type        = string
   default     = null
 }

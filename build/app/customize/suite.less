@@ -1,5 +1,6 @@
-// The suite bar, the gate card and the toolbar and information page sizes that
-// match them. The defaults precede the import so that a theme replaces them.
+// The suite kit and the rules that map CryptPad's own toolbar, menus, buttons
+// and pages onto it. The defaults precede the import so that a theme replaces
+// them.
 @suite_bg: @cp_static-bg;
 @suite_surface: @cp_toolbar-bg;
 @suite_text: @cryptpad_text_col;
@@ -9,315 +10,85 @@
 @suite_on-accent: @cp_buttons-primary-text;
 @suite_focus: @cryptpad_color_brand;
 @suite_display: @colortheme_font;
-@suite_radius: .5rem;
+@suite_radius: kit;
 
 @import (reference) "/customize/src/less2/include/colortheme-all.less";
 @import "/customize/suite-fonts.less";
 
-@space-1: .25rem;
-@space-2: .5rem;
-@space-3: 1rem;
-@space-4: 1.5rem;
-@text-sm: .875rem;
-@text-md: 1rem;
-@text-lg: 1.25rem;
-@text-xl: 1.5rem;
-@target: 2.75rem;
-@bar: 3.5rem;
-@mark: 1.75rem;
-@gate-width: 26rem;
-@menu-width: 13rem;
-@fold: ~"(max-width: 39.99rem)";
+// CryptPad's colour theme, light or dark, names the kit's colours and font.
+:root {
+    --bg: @suite_bg;
+    --surface: @suite_surface;
+    --text: @suite_text;
+    --muted: @suite_muted;
+    --border: @suite_border;
+    --accent: @suite_accent;
+    --on-accent: @suite_on-accent;
+    --focus: @suite_focus;
+    --font-display: @suite_display;
+}
+
+@import (inline) "/customize/suite-kit.css";
+
+// A theme's radius replaces the kit's.
+& when not (@suite_radius = kit) {
+    :root {
+        --radius: @suite_radius;
+    }
+}
+
 // CryptPad's own breakpoint for its compact toolbar.
 @compact: ~"screen and (max-width: 600px), screen and (max-height: 500px)";
 
-.suite-focus() {
-    &:focus-visible {
-        outline: 3px solid @suite_focus;
-        outline-offset: 2px;
-    }
-}
-
-.suite-ellipsis() {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-html body .suite-bar {
-    position: relative;
-    z-index: 2;
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: @space-2;
-    box-sizing: border-box;
-    width: 100%;
-    height: @bar;
-    padding: 0 @space-3;
-    border-bottom: 1px solid @suite_border;
-    background: @suite_surface;
-    font-size: @text-md;
-    line-height: 1.5;
-
-    .suite-switcher {
-        margin-left: @space-3;
-    }
-}
-
-// The wordmark, in the suite bar and in the app toolbar.
-html body .suite-bar, html body .cp-toolbar-top {
-    a.suite-home {
-        display: inline-flex;
-        align-items: center;
-        gap: @space-2;
-        min-width: @target;
-        min-height: @target;
-        color: @suite_text;
-        font-family: @suite_display;
-        font-size: @text-md;
-        font-weight: 700;
-        line-height: 1.5;
-        text-decoration: none;
-        .suite-focus();
-    }
-    .suite-mark {
-        flex: none;
-        width: @mark;
-        height: @mark;
-        margin: 0;
-    }
-    .suite-name {
-        .suite-ellipsis();
-    }
-}
-
-// Hidden from sight only: the link keeps its name.
-.suite-sr-only() {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-}
-@media (max-width: 23.99rem) {
-    html body .suite-bar .suite-name {
-        .suite-sr-only();
-    }
-}
-// The app toolbar also holds the document's name, which needs the room sooner.
-@media (max-width: 39.99rem) {
-    html body .cp-toolbar-top .suite-name {
-        .suite-sr-only();
-    }
-}
-
-html body .suite-switcher {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    font-size: @text-md;
-    line-height: 1.5;
-    white-space: nowrap;
-
-    ul {
-        margin: 0;
-        padding: 0;
-        list-style: none;
-    }
-    .suite-links {
-        display: flex;
-        gap: @space-3;
-        li {
-            display: flex;
-        }
-    }
-    a.suite-navlink {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        box-sizing: border-box;
-        min-width: @target;
-        height: @target;
-        padding: 0 @space-1;
-        border-bottom: 3px solid transparent;
-        border-radius: 0;
-        color: @suite_text;
-        text-decoration: none;
-        transform: none;
-        .suite-focus();
-        &[aria-current] {
-            border-bottom-color: @suite_accent;
-            font-weight: 700;
-        }
-    }
-    .suite-menu {
-        position: relative;
-        display: none;
-        summary {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            box-sizing: border-box;
-            max-width: @menu-width;
-            min-width: @target;
-            height: @target;
-            padding: 0 @space-3;
-            border: 1px solid @suite_border;
-            border-radius: @suite_radius;
-            color: @suite_text;
-            list-style: none;
-            cursor: pointer;
-            .suite-focus();
-            &::-webkit-details-marker {
-                display: none;
-            }
-            &::after {
-                content: "";
-                flex: none;
-                margin: .3em 0 0 @space-2;
-                border: .3em solid transparent;
-                border-top-color: currentColor;
-            }
-            span {
-                .suite-ellipsis();
-            }
-        }
-    }
-    .suite-menu-list {
-        position: absolute;
-        top: 100%;
-        left: 0;
-        z-index: 100000;
-        box-sizing: border-box;
-        width: @menu-width;
-        margin-top: @space-1;
-        padding: @space-1;
-        border: 1px solid @suite_border;
-        border-radius: @suite_radius;
-        background: @suite_surface;
-    }
-    a.suite-menu-item {
-        display: flex;
-        align-items: center;
-        min-height: @target;
-        padding: 0 @space-3;
-        color: @suite_text;
-        text-decoration: none;
-        transform: none;
-        .suite-focus();
-        &:hover {
-            background: @suite_bg;
-        }
-        &[aria-current] {
-            box-shadow: inset 3px 0 0 @suite_accent;
-            font-weight: 700;
-        }
-    }
-}
-
-// Forced colors paint a transparent border, which would underline every link.
-@media (forced-colors: active) {
-    html body .suite-switcher a.suite-navlink {
-        border-bottom-color: Canvas;
-        &[aria-current] {
-            border-bottom-color: Highlight;
-        }
-    }
-}
-
-@media @fold {
-    html body .suite-switcher {
-        .suite-links {
-            display: none;
-        }
-        .suite-menu {
-            display: block;
-        }
-    }
-}
-
-// Gate card: not found, and the sign-in and password pages.
+// Gate pages: the sign-in and information pages, and not found.
 html body.suite-page {
     display: flex;
     flex-direction: column;
     min-height: 100vh;
     margin: 0;
-    background: @suite_bg !important;
-    color: @suite_text;
+    background: var(--bg) !important;
+    color: var(--text);
     font-family: @colortheme_font;
-    font-size: @text-md;
     line-height: 1.5;
     overflow-wrap: anywhere;
 
-    .suite-main {
-        display: flex;
+    & > main {
         flex: 1;
-        padding: @space-4 @space-3;
+        padding-inline: var(--space-3);
     }
-    .suite-gate {
-        box-sizing: border-box;
-        width: ~"min(100%, @{gate-width})";
-        margin: auto;
-        padding: @space-4;
-        border: 1px solid @suite_border;
-        border-radius: @suite_radius;
-        background: @suite_surface;
+}
 
-        h1 {
-            margin: 0 0 @space-2;
-            font-family: @suite_display;
-            font-size: @text-xl;
-        }
+html body.suite-page .gate-body {
+    h1 {
+        margin: 0 0 var(--space-2);
+        font-family: var(--font-display);
+        font-size: var(--text-xl);
     }
-    .suite-lede {
-        margin: 0 0 @space-4;
-        color: @suite_muted;
+    .lede {
+        margin: 0 0 var(--space-3);
+        color: var(--muted);
     }
-    a.suite-primary {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        box-sizing: border-box;
-        min-height: @target;
-        padding: 0 @space-4;
-        border-radius: @suite_radius;
-        background: @suite_accent;
-        color: @suite_on-accent;
-        text-decoration: none;
-        .suite-focus();
-        &:hover {
-            background: mix(@suite_accent, @suite_text, 85%);
-        }
-    }
-    .suite-note {
-        margin: @space-2 0 -@space-2;
-        font-size: @text-sm;
-        a {
-            display: inline-flex;
-            align-items: center;
-            min-height: @target;
-            color: @suite_accent;
-            .suite-focus();
-        }
+    .gate-note a {
+        color: var(--text);
     }
 }
 
 html body.html.cp-page-login, html body.html.cp-page-ssoauth, html body.html.cp-page-register {
-    background: @suite_bg;
+    background: var(--bg);
 
     #cp-main {
         min-height: 100vh;
         & > .cp-container {
             flex: none;
             box-sizing: border-box;
-            width: ~"min(100% - 2rem, @{gate-width})";
+            width: calc(100% - 2 * var(--space-3));
+            max-width: var(--gate-width);
             min-height: 0;
             margin: auto;
-            padding: @space-4;
-            border: 1px solid @suite_border;
-            border-radius: @suite_radius;
-            background: @suite_surface;
+            padding: var(--space-4);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            background: var(--surface);
 
             .row {
                 display: block;
@@ -337,156 +108,273 @@ html body.html.cp-page-login, html body.html.cp-page-ssoauth, html body.html.cp-
                 box-shadow: none;
             }
             .cp-page-title h1 {
-                margin: 0 0 @space-3;
-                font-family: @suite_display;
-                font-size: @text-xl;
+                margin: 0 0 var(--space-3);
+                font-family: var(--font-display);
+                font-size: var(--text-xl);
                 text-align: left;
             }
             a#register {
                 display: inline-flex;
                 align-items: center;
-                min-height: @target;
+                min-height: var(--target);
             }
             input.form-control, button.login, .cp-login-sso button, form button {
-                min-height: @target;
-                border-radius: @suite_radius;
+                min-height: var(--target);
+            }
+            button.login, .cp-login-sso button, form button {
+                border-radius: var(--radius);
+                font-size: var(--text-control);
+                text-transform: none;
             }
         }
     }
 }
 
-// The toolbar takes the bar's height, surface and rule.
-html body .cp-toolbar-userlist-drawer + .cp-toolbar-top, html body .cp-toolbar-top {
-    box-sizing: content-box;
-    background: @suite_surface;
-    border-bottom: 1px solid @suite_border;
+// CryptPad centres some pages' content, which would shrink the bar to its link.
+html body #cp-main > .suite-bar {
+    align-self: stretch;
+}
+
+html body a.suite-home {
+    &, &:hover, &:visited {
+        color: var(--text);
+        text-decoration: none;
+    }
+}
+
+// The kit's focus ring, where its own selectors do not reach.
+html body .cp-toolbar :focus-visible {
+    outline: var(--ring);
+    outline-offset: var(--ring-offset);
+}
+
+// Buttons, here and in the apps.
+html body button.btn, html body .cp-toolbar button {
+    border-radius: var(--radius);
+    font-size: var(--text-control);
+    text-transform: none;
+    *:not(i) {
+        font-size: inherit;
+    }
+}
+
+// The toolbar's top row is the suite bar.
+html body .cp-toolbar .cp-toolbar-top {
+    box-sizing: border-box;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--space-2);
+    height: calc(var(--bar) + 1px);
+    padding: 0 var(--space-3);
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
 
     .cp-toolbar-link.cp-toolbar-link {
         flex: none;
         width: auto;
-        padding: 0 0 0 @space-3;
+        height: auto;
+        padding: 0;
+        line-height: normal;
     }
     .suite-switcher {
         order: 2;
         flex: none;
-        margin: 0 @space-2;
-    }
-    // A long title is cut short instead of wrapping the bar.
-    .cp-toolbar-title {
-        min-width: 0;
-
-        .cp-toolbar-title-value {
-            .suite-ellipsis();
-        }
-    }
-}
-
-@media screen and (min-width: 601px) and (min-height: 501px) {
-    html body .cp-toolbar-top {
-        height: @bar;
-
-        .cp-toolbar-top-filler, .cp-toolbar-user {
-            height: @bar;
-            line-height: @bar;
-        }
-        .cp-toolbar-link {
-            height: @bar;
-        }
-        .cp-toolbar-user .cp-toolbar-notifications, .cp-toolbar-user .cp-toolbar-maintenance {
-            width: @bar;
-            height: @bar;
-            line-height: @bar;
-        }
-        .cp-toolbar-user .cp-toolbar-user-dropdown {
-            height: @bar;
-            width: @bar;
-            button {
-                height: @bar;
-                width: @bar;
-            }
-        }
-        .cp-toolbar-user {
-            button.cp-notifications-bell, button.cp-maintenance-wrench {
-                width: @target;
-                height: @target;
-                margin: (@bar - @target) / 2 0;
-                svg {
-                    width: @space-4;
-                    height: @space-4;
-                }
-            }
-            .cp-toolbar-user-dropdown > button {
-                .cp-dropdown-button-title, .cp-avatar-default {
-                    font-size: @text-lg;
-                }
-            }
-        }
-        .cp-toolbar-title {
-            .cp-toolbar-title-value {
-                font-size: @text-lg;
-            }
-            .cp-toolbar-title-readonly {
-                font-size: @text-md;
-            }
-        }
-    }
-}
-
-@media @compact {
-    html body .cp-toolbar-top {
         height: auto;
-        min-height: @target;
-        flex-wrap: nowrap;
-        align-items: center;
 
-        .cp-toolbar-link.cp-toolbar-link {
-            height: @target;
-        }
-        .suite-switcher {
-            margin: 0 @space-1;
-        }
-        // The filler would take half of the title's room.
-        .cp-toolbar-title ~ .cp-toolbar-top-filler {
-            display: none;
-        }
-        // The save state sits under the title, which leaves the title its width.
-        .cp-toolbar-title.cp-toolbar-title {
-            flex-flow: column;
-            justify-content: center;
-            height: @target;
-            margin: 0;
-
-            .cp-toolbar-title-value, .cp-toolbar-title-edit, .cp-toolbar-title-save, input {
-                height: @mark;
-                line-height: @mark;
-                padding-top: 0;
-                padding-bottom: 0;
-            }
-            .cp-toolbar-spinner {
-                min-width: 0;
-                height: @target - @mark;
-                line-height: @target - @mark;
-                .suite-ellipsis();
+        & > button.suite-switch {
+            width: auto;
+            height: auto;
+            min-height: var(--target);
+            padding: 0 var(--space-3);
+            border: 1px solid var(--border);
+            background: none;
+            color: var(--text);
+            font-weight: 400;
+            &:hover, &[aria-expanded="true"] {
+                background: var(--bg);
             }
         }
     }
+    .cp-toolbar-top-filler {
+        display: none;
+    }
+
+    // One row: the title, then the save state in the muted small size.
+    .cp-toolbar-title.cp-toolbar-title {
+        flex-flow: row;
+        align-items: center;
+        justify-content: flex-start;
+        gap: var(--space-2);
+        min-width: 0;
+        height: auto;
+        margin: 0;
+        line-height: normal;
+
+        .cp-toolbar-title-hoverable {
+            align-self: center;
+            align-items: center;
+            width: auto;
+            min-width: 0;
+        }
+        .cp-toolbar-title-value.cp-toolbar-title-value {
+            max-width: 100%;
+            height: auto;
+            min-height: 0;
+            padding: 0 var(--space-1);
+            overflow: hidden;
+            font-size: var(--text-md);
+            font-weight: 700;
+            line-height: 1.5;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        input {
+            flex: 1;
+            width: auto;
+            height: var(--control);
+            font-size: var(--text-md) !important;
+        }
+        .cp-toolbar-title-edit, .cp-toolbar-title-save {
+            height: var(--control);
+        }
+        .cp-toolbar-spinner {
+            flex: none;
+            min-width: 0;
+            height: auto;
+            margin: 0;
+            padding: 0;
+            color: var(--muted);
+            font-family: inherit;
+            font-size: var(--text-sm);
+            line-height: 1.5;
+        }
+    }
+
+    // The bell and the account are --target boxes at the row's end.
+    .cp-toolbar-user.cp-toolbar-user {
+        flex: none;
+        align-items: center;
+        gap: var(--space-2);
+        height: auto;
+        margin-left: auto;
+        line-height: normal;
+
+        & > * {
+            height: auto;
+        }
+        .cp-toolbar-notifications, .cp-toolbar-maintenance, .cp-toolbar-user-dropdown {
+            width: auto;
+            margin: 0;
+            padding: 0;
+        }
+        .cp-toolbar-notifications > button, .cp-toolbar-maintenance > button {
+            width: var(--target);
+            height: var(--target);
+            svg {
+                width: calc(var(--target) / 2);
+                height: calc(var(--target) / 2);
+            }
+        }
+        .cp-toolbar-user-dropdown > button {
+            width: var(--target);
+            height: var(--target);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            color: var(--text);
+            font-size: var(--text-control);
+            text-transform: uppercase;
+            .cp-dropdown-button-title, .cp-avatar-default {
+                font-size: var(--text-control);
+                font-weight: 700;
+            }
+        }
+    }
+}
+
+// Menus: the app switcher and the account panel share these metrics.
+html body .cp-dropdown-container .cp-dropdown-content {
+    box-sizing: border-box;
+    max-width: calc(100vw - 2 * var(--space-3));
+    padding: var(--space-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: none;
+
+    li[role="menuitem"] > a {
+        min-height: var(--target);
+        padding: 0 var(--space-3);
+        gap: var(--space-2);
+        font-size: var(--text-control);
+    }
+    li[role="menuitem"] > a[aria-current] {
+        border-radius: 0;
+        box-shadow: inset 3px 0 0 var(--accent);
+        font-weight: 700;
+    }
+}
+
+html body .cp-toolbar-top .suite-switcher .cp-dropdown-content,
+html body .cp-toolbar-top .cp-toolbar-user-dropdown .cp-dropdown-content {
+    width: var(--menu-width);
+    margin-top: var(--space-1);
+}
+
+// The panel's first row names the account in place of CryptPad's logo.
+html body .cp-toolbar-user .cp-user-menu-logo {
+    display: none;
+}
+html body .cp-toolbar-user div.cp-toolbar-account {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: var(--target);
+    margin-bottom: var(--space-1);
+    padding: 0 var(--space-3);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+
+    br {
+        display: none;
+    }
+    & > span {
+        color: var(--muted);
+        font-weight: 400;
+        span {
+            color: var(--text);
+            font-weight: 700;
+        }
+    }
+}
+
+// The drive's sidebar, the pages and the bars' surfaces.
+html body {
+    background-color: var(--bg);
+}
+html .cp-body-drive #cp-app-drive-tree {
+    width: var(--sidebar);
+    min-width: 11.25rem;
+    max-width: 31.25rem;
+    background-color: var(--surface);
+}
+html body .cp-toolbar-bottom {
+    background-color: var(--surface);
 }
 
 // The toolbar and drive buttons are the suite's secondary button, and the
 // drive's New its primary one. The child selectors leave drawer menus alone.
 .suite-secondary() {
-    border: 1px solid @suite_border;
-    border-radius: @suite_radius;
-    background-color: @suite_surface;
-    color: @suite_text;
-    .suite-focus();
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background-color: var(--surface);
+    color: var(--text);
     &:hover {
-        border-color: @suite_border;
-        background-color: @suite_bg;
-        color: @suite_text;
+        border-color: var(--border);
+        background-color: var(--bg);
+        color: var(--text);
     }
     &.cp-toolbar-button-active {
-        border-color: @suite_text;
+        border-color: var(--text);
     }
 }
 
@@ -495,13 +383,34 @@ html body .cp-toolbar-bottom [class*="cp-toolbar-bottom-"] {
         .suite-secondary();
     }
     & > .cp-dropdown-container > button.cp-app-drive-toolbar-new {
-        border-color: @suite_accent;
-        background-color: @suite_accent;
-        color: @suite_on-accent;
+        border-color: var(--accent);
+        background-color: var(--accent);
+        color: var(--on-accent);
         &:hover {
-            border-color: mix(@suite_accent, @suite_text, 85%);
-            background-color: mix(@suite_accent, @suite_text, 85%);
-            color: @suite_on-accent;
+            border-color: color-mix(in srgb, var(--accent) 85%, var(--text));
+            background-color: color-mix(in srgb, var(--accent) 85%, var(--text));
+            color: var(--on-accent);
         }
+    }
+}
+
+@media @compact {
+    html body .cp-toolbar .cp-toolbar-top {
+        height: calc(var(--bar) + 1px);
+        flex-wrap: nowrap;
+    }
+}
+
+// On a phone the title needs the room. The wordmark is hidden from sight only, so the
+// link keeps its name; the pencil goes because the title itself opens for editing.
+@media (max-width: 29.999rem) {
+    html body .cp-toolbar-top .suite-name {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+    }
+    html body .cp-toolbar .cp-toolbar-top .cp-toolbar-title.cp-toolbar-title .cp-toolbar-title-edit {
+        display: none;
     }
 }

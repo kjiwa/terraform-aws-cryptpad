@@ -77,7 +77,7 @@
       ],
       [
         "$linkContainer.append($aTag);",
-        "$linkContainer.append(SuiteBar.home(Common));\n        toolbar.$top.append(SuiteBar.switcher(Common));"
+        "$linkContainer.append(SuiteBar.home(Common));\n        toolbar.$top.append(SuiteBar.switcher(Common, UIElements));"
       ]
     ]
   },

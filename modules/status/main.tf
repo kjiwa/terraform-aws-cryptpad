@@ -5,15 +5,14 @@
 # behaviors outputs to the distribution in modules/edge.
 locals {
   config_js = templatefile("${path.module}/config.js.tftpl", {
-    title       = "${var.title} status"
-    suite       = var.suite
-    current_app = var.current_app
-    tokens      = var.theme
+    title  = "${var.title} status"
+    suite  = var.suite
+    tokens = var.theme
   })
 }
 
 module "core" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=636c4b87a50ea42b8fb62b3f5a496f2867e179b2" # v0.14.1
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=a5253bbc2d1d8170b87cc0bf6b3b6d93ae572428" # v0.15.0
 
   name_prefix      = var.name
   path_prefix      = "/_status"
@@ -35,6 +34,7 @@ module "core" {
 
   plugin_dir = "${path.module}/plugin"
   config_js  = local.config_js
+  suite_css  = var.suite_css
   icon_svg   = var.icon_svg
   fonts      = var.fonts
 }
