@@ -143,8 +143,12 @@ run "only_hsts_is_added_to_responses" {
   }
 
   assert {
-    condition     = aws_cloudfront_response_headers_policy.this.security_headers_config[0].strict_transport_security[0].access_control_max_age_sec == 31536000 && length(aws_cloudfront_response_headers_policy.this.security_headers_config[0].content_security_policy) == 0
+    condition     = aws_cloudfront_response_headers_policy.this.security_headers_config[0].strict_transport_security[0].access_control_max_age_sec == 63072000 && length(aws_cloudfront_response_headers_policy.this.security_headers_config[0].content_security_policy) == 0
     error_message = "CryptPad sets its own CSP, so the policy adds HSTS only."
+  }
+  assert {
+    condition     = aws_cloudfront_response_headers_policy.this.security_headers_config[0].strict_transport_security[0].include_subdomains && !coalesce(aws_cloudfront_response_headers_policy.this.security_headers_config[0].strict_transport_security[0].preload, false)
+    error_message = "HSTS covers subdomains and does not ask to be preloaded."
   }
 }
 
