@@ -55,7 +55,7 @@ See [examples/minimal](examples/minimal). The identity provider needs a confiden
 
 - shows the icon and `suite.name`, linked to `suite.url`, on the toolbar and on the sign-in, password, information and not-found pages. The toolbar adds a menu button naming the current app, the one served on `hosts.main`, that lists Home and the apps; the other pages show the home link only;
 - sizes the toolbar, menus, buttons, drive tree and gate pages from the suite kit, `suite_css`, which is the stylesheet every app of the suite shares, so the bars of the apps match;
-- draws the drive tree and the category list of every sidebar page as the kit's sidebar row, and above 600px runs the drive's sidebar up to the top bar, with the second toolbar row over the content only;
+- draws the drive tree and the category list of every sidebar page as the kit's sidebar row, and above 600px runs the sidebars of the drive and of a team's drive up to the top bar, with the second toolbar row over the content only;
 - shows the account as a square button, with the name and address in its panel;
 - sends the toolbar menu's Log out to `<suite.url>#/sign-out`, which that page must treat as signing out of the identity provider (Settings' "Log out everywhere" and account deletion end only the CryptPad session);
 - names the instance after `suite.name`, and replaces CryptPad's own names with `title` and "Drive" in English and in every language the release offers.
@@ -155,7 +155,7 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 | sso\_drive\_key | Whether sign-in needs a personal CryptPad password: required (the default, so the server holds nothing that opens a drive), optional, or off (the server holds a per-account seed that opens the drive). | `string` | `"required"` | no |
 | sso\_plugin\_version | cryptpad/sso git tag the build installs. It must support the CryptPad version. | `string` | `"1.0.0"` | no |
 | suite | Suite CryptPad belongs to (object): its name, its home url, and the apps listed after Home in the order given; every url is an https:// URL and the home url has no #. It adds the app switcher, names the instance, sends sign-out and the root to the home url and replaces CryptPad's names. null keeps CryptPad as it ships. | ```object({ name = string url = string apps = optional(list(object({ name = string url = string })), []) })``` | `null` | no |
-| suite\_css | The suite kit stylesheet (string) that sizes the toolbar, menus, buttons and gate pages; its first line must be /* suite-kit 1 */. Required with suite. | `string` | `null` | no |
+| suite\_css | The suite kit stylesheet (string) that sizes the toolbar, menus, buttons and gate pages; its first line must be /* suite-kit 1 */ and it must declare --nav-current, as the kit of passkey-portal v0.12.0 or later does. Required with suite. | `string` | `null` | no |
 | theme\_css | Stylesheet whose :root colour tokens, and optional --font-body, --font-display, --focus and --radius, restyle CryptPad, the error pages and the status page. Null keeps the stock themes. | `string` | `null` | no |
 | title | Name of this application, on the error and status pages and, with a suite, in place of CryptPad's. | `string` | `"Docs"` | no |
 
