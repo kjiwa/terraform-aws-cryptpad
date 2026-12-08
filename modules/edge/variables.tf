@@ -58,6 +58,11 @@ variable "home_url" {
   default     = null
 }
 
+variable "status_url" {
+  description = "Path of the status page the error pages link to (modules/status path output)."
+  type        = string
+}
+
 variable "status_origins" {
   description = "Origins of the status page (modules/status origins output). An origin with custom_origin gets an HTTPS-only custom origin config, since Function URLs are HTTPS-only."
   type = list(object({

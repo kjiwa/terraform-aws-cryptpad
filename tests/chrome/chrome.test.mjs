@@ -14,10 +14,12 @@ const SLOW = 240000;
 let server;
 let browser;
 let session;
+let controlFonts;
 
 before(async () => {
   server = await start();
   browser = await chromium.launch();
+  controlFonts = await defaultControlFonts();
   session = await register();
 }, { timeout: SLOW });
 
@@ -25,6 +27,16 @@ after(async () => {
   await browser?.close();
   server?.stop();
 });
+
+// The font each control takes from the browser when no stylesheet names one.
+async function defaultControlFonts() {
+  const page = await browser.newPage();
+  await page.setContent("<button></button><input><select></select><textarea></textarea>");
+  const fonts = await page.evaluate(() =>
+    Object.fromEntries([...document.body.children].map((node) => [node.localName, getComputedStyle(node).fontFamily])));
+  await page.close();
+  return fonts;
+}
 
 async function register() {
   const context = await browser.newContext();
@@ -275,6 +287,29 @@ async function assertUserPanel(frame) {
   await frame.locator(`${ACCOUNT} > button`).click();
 }
 
+// Buttons do not inherit a font, so each control with text needs a rule that names one.
+async function assertControlFonts(frame, view) {
+  const unstyled = await frame.evaluate((defaults) =>
+    [...document.querySelectorAll("button, input, select, textarea")]
+      .filter((node) => node.checkVisibility({ visibilityProperty: true }))
+      .filter((node) => !["checkbox", "radio", "range", "color", "hidden"].includes(node.type))
+      .filter((node) => node.localName !== "button" || node.innerText.trim())
+      .filter((node) => getComputedStyle(node).fontFamily === defaults[node.localName])
+      .map((node) => `${node.localName}.${node.className} "${(node.innerText || node.placeholder || "").trim().slice(0, 40)}"`), controlFonts);
+  assert.deepEqual(unstyled, [], `${view}: controls in the browser's default font`);
+}
+
+// The rule between a sidebar and its content; stacked below 600px, a sidebar has none.
+async function assertSidebarRule(frame, selector, width) {
+  if (width <= 600) {
+    assert.equal(await style(frame, selector, "borderInlineEndWidth"), "0px", `${selector} is stacked without a rule`);
+    return;
+  }
+  assert.equal(await style(frame, selector, "borderInlineEndWidth"), "1px", `${selector} has a rule`);
+  assert.equal(await style(frame, selector, "borderInlineEndStyle"), "solid");
+  await assertToken(frame, "borderInlineEndColor", selector, "var(--border)");
+}
+
 async function assertToolbarButtons(frame) {
   const button = ".cp-toolbar-bottom button:visible";
   assert.ok(await frame.locator(button).count(), "the toolbar has buttons");
@@ -294,6 +329,7 @@ for (const width of WIDTHS) {
         pages.drive = await openApp({ path: "/drive/", width, scheme });
         pages.kanban = await openApp({ path: "/kanban/", width, scheme, creates: true });
         pages.pad = await openApp({ path: "/pad/", width, scheme, creates: true });
+        pages.settings = await openApp({ path: "/settings/", width, scheme });
       }, { timeout: SLOW });
 
       after(async () => {
@@ -330,6 +366,25 @@ for (const width of WIDTHS) {
         }
         await assertToken(frame, "backgroundColor", "body", "var(--bg)");
       });
+
+      for (const [name, sidebar] of [["drive", "#cp-app-drive-tree"], ["settings", "#cp-sidebarlayout-leftside"]]) {
+        test(`${name}: the sidebar is ruled off`, { timeout: SLOW }, async () => {
+          await assertSidebarRule(pages[name].frame, sidebar, width);
+        });
+      }
+
+      for (const name of ["drive", "settings"]) {
+        test(`${name}: controls and menus use a named font`, { timeout: SLOW }, async () => {
+          const { frame } = pages[name];
+          await assertControlFonts(frame, name);
+          for (const menu of [SWITCH, ACCOUNT]) {
+            await frame.locator(`${menu} > button`).click();
+            await frame.locator(`${menu} .cp-dropdown-content`).waitFor({ state: "visible" });
+            await assertControlFonts(frame, `${name} ${menu}`);
+            await frame.locator(`${menu} > button`).click();
+          }
+        });
+      }
 
       test("the 404 page is a gate page", { timeout: SLOW }, async () => {
         const { frame, context } = await openGate({ path: "/nope/missing/", width, scheme, ready: ".gate" });

@@ -168,5 +168,6 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 | dns\_records | Records to publish at the DNS host: the certificate validation records and a CNAME from each host to the distribution. |
 | instance\_role\_arn | ARN of the instance's IAM role. |
 | launch\_url | The portal tile target: with single sign-on forced and one provider, CryptPad's login page starts SSO without a click and sends an already signed-in browser to the drive. |
+| status\_url | URL of the public status page, served while CryptPad is down. |
 | volume\_id | ID of the data volume holding every user's data. |
 <!-- END_TF_DOCS -->

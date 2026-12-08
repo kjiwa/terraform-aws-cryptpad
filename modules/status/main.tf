@@ -4,10 +4,13 @@
 # redacted. It works while CryptPad is down. The root attaches the origins and
 # behaviors outputs to the distribution in modules/edge.
 locals {
+  path_prefix = "/_status"
+
   config_js = templatefile("${path.module}/config.js.tftpl", {
-    title  = "${var.title} status"
-    suite  = var.suite
-    tokens = var.theme
+    path_prefix = local.path_prefix
+    title       = "${var.title} status"
+    suite       = var.suite
+    tokens      = var.theme
   })
 }
 
@@ -15,7 +18,7 @@ module "core" {
   source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=a5253bbc2d1d8170b87cc0bf6b3b6d93ae572428" # v0.15.0
 
   name_prefix      = var.name
-  path_prefix      = "/_status"
+  path_prefix      = local.path_prefix
   bucket_name      = "${replace(var.primary_domain, ".", "-")}-status"
   auth_header      = "X-Status-Token"
   distribution_arn = var.distribution_arn

@@ -330,6 +330,19 @@ run "launch_url_is_the_login_page_of_the_main_host" {
   }
 }
 
+run "status_url_is_the_status_page_of_the_main_host" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = output.status_url == "https://docs.example.com/_status/"
+    error_message = "status_url must be the main host's /_status/ page."
+  }
+}
+
 run "error_pages_default_to_a_neutral_title" {
   command = plan
   providers = {

@@ -73,6 +73,7 @@ module "edge" {
 
   error_pages      = local.error_pages
   home_url         = local.home_url
+  status_url       = module.status.path
   status_origins   = module.status.origins
   status_behaviors = module.status.behaviors
 

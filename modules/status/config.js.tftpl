@@ -2,7 +2,7 @@
 // could present, so there is no sign-in link and the page shows the public
 // reliability view only.
 window.STATUS_CONFIG = {
-  pathPrefix: '/_status',
+  pathPrefix: '${path_prefix}',
   title: ${jsonencode(title)},
   authHeader: 'X-Status-Token',
   getToken: function () {

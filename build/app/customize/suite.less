@@ -360,6 +360,14 @@ html .cp-body-drive #cp-app-drive-tree {
 html body .cp-toolbar-bottom {
     background-color: var(--surface);
 }
+// A rule parts a sidebar from its content, where CryptPad sets them side by side.
+// The second selector serves every page with a sidebar layout.
+@media screen and (min-width: 601px) {
+    html .cp-body-drive #cp-app-drive-tree,
+    html body #cp-sidebarlayout-container #cp-sidebarlayout-leftside {
+        border-inline-end: 1px solid var(--border);
+    }
+}
 
 // The toolbar and drive buttons are the suite's secondary button, and the
 // drive's New its primary one. The child selectors leave drawer menus alone.
