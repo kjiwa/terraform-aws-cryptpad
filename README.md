@@ -63,7 +63,7 @@ CloudFront redirects a browser from the main host's `/`, `/index.html`, `/featur
 
 The switcher, the names and the not-found page come from edits the converge script makes to copies of the release's own files, listed in `build/app/instance/brand-patches.json`. A release that no longer matches an edit keeps its own file and the converge log says so. `scripts/check-brand-anchors.sh` checks the edits and every language against the default `cryptpad_version`.
 
-`tests/chrome` builds a CryptPad the way an instance installs it and asserts in Chromium that the toolbar, menus and drive match the kit's tokens: `sh tests/chrome/install.sh && node --test tests/chrome/chrome.test.mjs`. `tests/chrome/suite-kit.ref` pins the kit it fetches.
+`tests/chrome` builds a CryptPad the way an instance installs it and asserts in Chromium that the toolbar, menus, drive and settings sidebars match the kit's tokens and that controls take the page's font: `sh tests/chrome/install.sh && node --test tests/chrome/chrome.test.mjs`. `tests/chrome/suite-kit.ref` pins the kit it fetches.
 
 Removing `suite` removes the edits at the next replacement. The instance keeps its name until the admin panel changes it. A document's tab title stays the document's name, as CryptPad sets it.
 

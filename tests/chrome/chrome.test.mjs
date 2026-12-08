@@ -381,6 +381,11 @@ for (const width of WIDTHS) {
             await frame.locator(`${menu} > button`).click();
             await frame.locator(`${menu} .cp-dropdown-content`).waitFor({ state: "visible" });
             await assertControlFonts(frame, `${name} ${menu}`);
+            const font = await style(frame, "body", "fontFamily");
+            for (const link of await frame.locator(`${menu} [role=menuitem] > a:visible`).all()) {
+              assert.equal(await link.evaluate((el) => getComputedStyle(el).fontFamily), font, `${name} ${menu}: item font`);
+            }
+            assert.ok(await frame.locator(`${menu} [role=menuitem] > a:visible`).count(), `${menu} has items`);
             await frame.locator(`${menu} > button`).click();
           }
         });
