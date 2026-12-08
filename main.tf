@@ -10,7 +10,7 @@ module "network" {
 # The data volume and its backups come straight from keel. The module has no
 # wrapper because it would add nothing but a second copy of the variables.
 module "data_volume" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/data-volume?ref=125ac44c3158b6746f39386f29e12d998ce1243d" # v0.8.0
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/data-volume?ref=b7d8e4f0efdb6e5808dbe3cab99af880b4345d72" # v0.12.0
 
   name_prefix   = var.name
   az            = module.network.az
@@ -120,7 +120,7 @@ module "status" {
 # Not with ami_id: a pin is the operator's, so nothing may move it.
 module "ami_updater" {
   count  = var.ami_id == null ? 1 : 0
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/ami-updater?ref=125ac44c3158b6746f39386f29e12d998ce1243d" # v0.8.0
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/ami-updater?ref=b7d8e4f0efdb6e5808dbe3cab99af880b4345d72" # v0.12.0
 
   name_prefix         = var.name
   asg_name            = module.compute.asg_name
@@ -137,7 +137,7 @@ module "ami_updater" {
 # The instance may only invoke this function; it holds the permissions that
 # rewrite the group's memory floor.
 module "memory_floor" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/memory-floor?ref=125ac44c3158b6746f39386f29e12d998ce1243d" # v0.8.0
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/memory-floor?ref=b7d8e4f0efdb6e5808dbe3cab99af880b4345d72" # v0.12.0
 
   function_name       = local.memory_floor_function
   asg_name            = module.compute.asg_name

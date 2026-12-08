@@ -49,7 +49,7 @@ variables {
   }
   node_version = "24.11.1"
   alarm_email  = "alerts@example.com"
-  suite_css    = "/* suite-kit 1 */\n:root { --bar: 3.5rem; }\n"
+  suite_css    = "/* suite-kit 1 */\n:root { --bar: 3.5rem; --nav-current: #e0e8f0; }\n"
 }
 
 run "single_sign_on_is_mandatory_and_carries_no_secret" {
@@ -809,6 +809,19 @@ run "rejects_a_kit_of_another_version" {
   }
   variables {
     suite_css = "/* suite-kit 2 */\n"
+  }
+
+  expect_failures = [var.suite_css]
+}
+
+run "rejects_a_kit_without_the_sidebar_row_colours" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    suite_css = "/* suite-kit 1 */\n:root { --bar: 3.5rem; }\n"
   }
 
   expect_failures = [var.suite_css]

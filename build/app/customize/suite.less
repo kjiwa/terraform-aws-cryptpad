@@ -360,12 +360,208 @@ html .cp-body-drive #cp-app-drive-tree {
 html body .cp-toolbar-bottom {
     background-color: var(--surface);
 }
+// A drive's sidebars run up to the top bar, and the second toolbar row sits over the
+// content alone. CryptPad nests the rows and the columns apart, so their wrappers step
+// out of one grid whose last column is the content. The splitter writes the tree's
+// width, which the tree's column follows.
+.suite-drive-grid() {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+
+    #cp-toolbar, #cp-toolbar > .cp-toolbar, .cp-app-drive-container {
+        display: contents;
+    }
+    .cp-toolbar-top {
+        grid-area: ~"1 / 1 / 2 / -1";
+    }
+    .cp-toolbar-bottom, .cp-toolbar-history, .cp-toolbar-snapshots {
+        grid-area: ~"2 / -2 / 3 / -1";
+        min-width: 0;
+    }
+    // CryptPad measures this row against the window, so in its column it wraps.
+    .cp-toolbar-bottom {
+        flex-wrap: wrap;
+        margin: 0;
+        padding-block: var(--space-1);
+
+        & > div {
+            flex-wrap: wrap;
+        }
+    }
+    #cp-app-drive-tree {
+        min-height: 0;
+    }
+    #cp-app-drive-content-container {
+        grid-area: ~"3 / -2 / 4 / -1";
+        min-width: 0;
+        min-height: 0;
+    }
+}
+
 // A rule parts a sidebar from its content, where CryptPad sets them side by side.
 // The second selector serves every page with a sidebar layout.
 @media screen and (min-width: 600.02px) {
-    html .cp-body-drive #cp-app-drive-tree,
+    // Inside the tree, because CryptPad's splitter reads a width that leaves out a border.
+    html .cp-body-drive #cp-app-drive-tree {
+        box-shadow: inset -1px 0 0 var(--border);
+    }
     html body #cp-sidebarlayout-container #cp-sidebarlayout-leftside {
         border-inline-end: 1px solid var(--border);
+    }
+
+    html body.cp-app-drive {
+        .suite-drive-grid();
+        grid-template-columns: auto minmax(0, 1fr);
+
+        #cp-app-drive-tree {
+            grid-area: ~"2 / 1 / -1 / 2";
+        }
+    }
+    // A team's drive, where the team's own sidebar comes first.
+    html body.cp-app-team:has(.cp-team-cat-drive.cp-leftside-active) {
+        .suite-drive-grid();
+        grid-template-columns: auto auto minmax(0, 1fr);
+
+        #cp-sidebarlayout-container, #cp-sidebarlayout-container #cp-sidebarlayout-rightside,
+        #cp-sidebarlayout-container #cp-sidebarlayout-rightside > .cp-team-drive {
+            display: contents;
+        }
+        #cp-sidebarlayout-leftside {
+            grid-area: ~"2 / 1 / -1 / 2";
+            min-height: 0;
+        }
+        #cp-app-drive-tree {
+            grid-area: ~"2 / 2 / -1 / 3";
+        }
+    }
+}
+
+// The kit's sidebar row, on the drive's tree and every sidebar layout's categories.
+.suite-nav-box() {
+    box-sizing: border-box;
+    height: auto;
+    min-height: var(--target);
+    margin: 0 0 var(--space-1);
+    padding: 0 var(--space-2);
+    gap: var(--space-2);
+    border-radius: var(--radius);
+    box-shadow: none;
+    font-size: var(--text-control);
+}
+// The ring sits inside the row, where a scrolling sidebar cannot clip it.
+.suite-nav-row() {
+    .suite-nav-box();
+    background: transparent;
+    color: var(--text);
+    font-weight: 400;
+
+    & > svg {
+        flex: none;
+        margin: 0;
+        color: var(--muted);
+    }
+    &:hover {
+        background: var(--nav-hover);
+    }
+    &.cp-leftside-active {
+        background: var(--nav-current);
+        color: var(--nav-current-text);
+        font-weight: 600;
+    }
+    &:focus-visible {
+        outline: var(--ring);
+        outline-offset: -3px;
+    }
+}
+
+// The doubled ids outrank CryptPad's rules, which name the same id once.
+html body #cp-app-drive-tree#cp-app-drive-tree {
+    .cp-app-drive-tree-categories-container {
+        padding-inline: var(--space-2);
+    }
+    ul.cp-app-drive-tree-category, ul.cp-app-drive-tree-docs {
+        margin: 0 0 var(--space-2);
+        padding: 0;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+    }
+    ul.cp-app-drive-tree-docs ul {
+        margin: 0 0 0 var(--space-3);
+        padding: 0;
+    }
+    li {
+        margin: 0;
+        padding: 0;
+    }
+    span.cp-app-drive-element-row {
+        .suite-nav-row();
+        display: flex;
+        align-items: center;
+        width: 100%;
+
+        // Every row keeps the expander's room, so the icons align.
+        &:not(:has(> .cp-app-drive-icon-expcol))::before {
+            content: "";
+            flex: 0 0 var(--space-3);
+        }
+        &.cp-app-drive-element-restricted:not(.cp-leftside-active) {
+            color: var(--muted);
+        }
+        & > .cp-app-drive-icon-expcol {
+            position: static;
+            justify-content: center;
+            flex: 0 0 var(--space-3);
+            margin: 0;
+            color: var(--muted);
+        }
+    }
+}
+
+html body #cp-sidebarlayout-container #cp-sidebarlayout-leftside#cp-sidebarlayout-leftside {
+    padding-top: var(--space-2);
+    padding-inline: var(--space-2);
+    background: var(--surface);
+
+    &.cp-leftside-narrow {
+        padding-inline: var(--space-1);
+    }
+    .cp-sidebarlayout-category {
+        .suite-nav-row();
+
+        & > .cp-sidebarlayout-category-name {
+            padding-left: 0;
+        }
+    }
+}
+
+// CryptPad's track takes the theme's border colour in the dark scheme, which reads as
+// a full bar.
+html body .cp-limit-container.cp-limit-container .cp-limit-bar {
+    background: var(--bg);
+    box-shadow: inset 0 0 0 1px var(--border);
+
+    .cp-limit-usage.cp-limit-usage-normal {
+        background: var(--accent);
+    }
+    .cp-limit-usage.cp-limit-usage-warning {
+        background: color-mix(in srgb, @cp-limit-bar-warning 60%, var(--text));
+    }
+    .cp-limit-usage.cp-limit-usage-above {
+        background: color-mix(in srgb, @cp-limit-bar-above 60%, var(--text));
+    }
+}
+
+// A calendar's row marks what is shown rather than where you are: the box and hover only.
+html body #cp-sidebarlayout-leftside#cp-sidebarlayout-leftside .cp-calendar-entry:not(.cp-ghost) {
+    .suite-nav-box();
+    background: transparent;
+
+    & > svg {
+        margin: 0;
+    }
+    &:hover {
+        background: var(--nav-hover);
     }
 }
 

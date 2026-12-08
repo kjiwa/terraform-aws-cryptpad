@@ -21,6 +21,7 @@ before(async () => {
   browser = await chromium.launch();
   controlFonts = await defaultControlFonts();
   session = await register();
+  await seed();
 }, { timeout: SLOW });
 
 after(async () => {
@@ -54,6 +55,27 @@ async function register() {
   const state = await context.storageState();
   await context.close();
   return state;
+}
+
+// A folder holding a folder, and a team, for the sidebars that need them.
+async function seed() {
+  const { page, frame, context } = await openApp({ path: "/drive/", width: 1280, scheme: "light" });
+  for (const name of ["Projects", "Planting plan"]) {
+    await frame.locator("button.cp-app-drive-toolbar-new").click();
+    await frame.locator(".cp-toolbar-bottom .cp-dropdown-content [role=menuitem]:visible", { hasText: "Folder" }).first().click();
+    const input = frame.locator("#cp-app-drive-content input:visible");
+    await input.fill(name);
+    await input.press("Enter");
+    await frame.locator("#cp-app-drive-content .cp-app-drive-element-folder", { hasText: name }).dblclick();
+  }
+  await frame.locator(treeRow("Drive")).click();
+  await page.goto(`${ORIGIN}/teams/`);
+  const teams = await settledFrame(page, ".cp-team-cat-create");
+  await teams.locator(".cp-team-cat-create").click();
+  await teams.fill("#cp-team-name", "Allotment");
+  await teams.locator(".cp-team-create button").click();
+  await teams.locator(TEAM).waitFor();
+  await context.close();
 }
 
 const sandboxFrame = (page) => page.frames().find((frame) => frame.url().startsWith(SANDBOX_ORIGIN));
@@ -165,6 +187,10 @@ async function assertGateBar(frame, width, label) {
   await assertToken(frame, "color", ".suite-bar .suite-name", "var(--text)");
 }
 
+const TREE = "#cp-app-drive-tree";
+const treeRow = (name) => `${TREE} .cp-app-drive-element-row:has(> .cp-app-drive-element:text-is("${name}"))`;
+const category = (name) => `#cp-sidebarlayout-leftside .cp-sidebarlayout-category:has(> .cp-sidebarlayout-category-name:text-is("${name}"))`;
+const TEAM = ".cp-team-list-team:not(.empty)";
 const TOP = ".cp-toolbar-top";
 const SWITCH = `${TOP} .suite-switcher`;
 const ACCOUNT = `${TOP} .cp-toolbar-user-dropdown`;
@@ -300,9 +326,19 @@ async function assertControlFonts(frame, view) {
 }
 
 // The rule between a sidebar and its content; stacked below 600px, a sidebar has none.
+// The drive's is drawn inside the tree, so that its splitter's widths are exact.
 async function assertSidebarRule(frame, selector, width) {
+  const inset = selector === TREE;
+  if (inset) {
+    assert.equal(await style(frame, selector, "borderInlineEndWidth"), "0px", `${selector}'s rule takes no width`);
+  }
   if (width <= 600) {
     assert.equal(await style(frame, selector, "borderInlineEndWidth"), "0px", `${selector} is stacked without a rule`);
+    assert.equal(await style(frame, selector, "boxShadow"), "none", `${selector} is stacked without a rule`);
+    return;
+  }
+  if (inset) {
+    await assertToken(frame, "boxShadow", selector, "inset -1px 0 0 0 var(--border)");
     return;
   }
   assert.equal(await style(frame, selector, "borderInlineEndWidth"), "1px", `${selector} has a rule`);
@@ -318,6 +354,142 @@ async function assertToolbarButtons(frame) {
     assert.equal(await node.evaluate((el) => getComputedStyle(el).fontSize), await resolved(frame, "fontSize", "var(--text-control)"));
     assert.equal(await node.evaluate((el) => getComputedStyle(el).borderTopLeftRadius), await resolved(frame, "borderTopLeftRadius", "var(--radius)"));
   }
+}
+
+// Reduced motion and CryptPad's easing leave a computed style at its start until the next frames.
+const settle = (frame) => frame.evaluate(async () => {
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  await Promise.all(document.getAnimations().filter((animation) => animation.effect.getTiming().iterations !== Infinity).map((animation) => animation.finished));
+});
+
+async function assertNavBox(frame, selector) {
+  await assertToken(frame, "borderTopLeftRadius", selector, "var(--radius)");
+  await assertToken(frame, "borderTopRightRadius", selector, "var(--radius)");
+  await assertToken(frame, "paddingLeft", selector, "var(--space-2)");
+  await assertToken(frame, "paddingRight", selector, "var(--space-2)");
+  await assertToken(frame, "columnGap", selector, "var(--space-2)");
+  await assertToken(frame, "marginBottom", selector, "var(--space-1)");
+  assert.equal(await style(frame, selector, "boxShadow"), "none", `${selector} casts no shadow`);
+  const { height } = await rect(frame, selector);
+  assert.ok(height >= (await px(frame, "var(--target)")) - TOLERANCE, `${selector} is a target tall, not ${height}`);
+}
+
+async function assertNavRow(frame, selector, current) {
+  await settle(frame);
+  await assertToken(frame, "backgroundColor", selector, current ? "var(--nav-current)" : "transparent");
+  await assertToken(frame, "color", selector, current ? "var(--nav-current-text)" : "var(--text)");
+  assert.equal(await style(frame, selector, "fontWeight"), current ? "600" : "400", `${selector} weight`);
+  await assertToken(frame, "fontSize", selector, "var(--text-control)");
+  await assertNavBox(frame, selector);
+  const icon = `${selector} > svg`;
+  if (await frame.locator(icon).count()) {
+    await assertToken(frame, "color", icon, "var(--muted)");
+  }
+}
+
+async function assertHover(frame, selector) {
+  await frame.locator(selector).first().hover();
+  await settle(frame);
+  await assertToken(frame, "backgroundColor", selector, "var(--nav-hover)");
+}
+
+// A key press first, so that the browser draws the focus it is then given.
+async function assertRing(frame, selector) {
+  await frame.page().keyboard.press("Shift");
+  await frame.locator(selector).first().focus();
+  await settle(frame);
+  assert.equal(await style(frame, selector, "outlineStyle"), "solid", `${selector} shows a ring`);
+  assert.equal(await style(frame, selector, "outlineWidth"), "3px");
+  assert.equal(await style(frame, selector, "outlineOffset"), "-3px");
+  await assertToken(frame, "outlineColor", selector, "var(--focus)");
+}
+
+async function assertSidebarRows(frame, current, other) {
+  await frame.page().mouse.move(0, 0);
+  await assertNavRow(frame, current, true);
+  await assertNavRow(frame, other, false);
+  await assertHover(frame, other);
+  await frame.locator(current).first().hover();
+  await assertNavRow(frame, current, true);
+  await assertRing(frame, other);
+  await frame.page().mouse.move(0, 0);
+}
+
+// The WCAG ratio of two CSS colours, painted to read them in any notation.
+const contrast = (frame, a, b) =>
+  frame.evaluate((colours) => {
+    const context = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+    const [light, dark] = colours.map((colour) => {
+      context.fillStyle = colour;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((value) => value / 255)
+        .map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }).sort((x, y) => y - x);
+    return (light + 0.05) / (dark + 0.05);
+  }, [a, b]);
+
+async function expand(frame, name) {
+  const toggle = frame.locator(`${treeRow(name)} > .cp-app-drive-icon-expcol`);
+  if ((await toggle.getAttribute("aria-expanded")) === "false") {
+    await toggle.click();
+  }
+}
+
+// The sidebar runs from the top bar to the foot of the window.
+async function assertMeetsBar(frame, sidebar, height) {
+  const bar = await rect(frame, TOP);
+  const box = await rect(frame, sidebar);
+  near(box.y, bar.y + bar.height, `${sidebar} starts at the top bar`);
+  near(box.y + box.height, height, `${sidebar} reaches the foot`);
+  return box;
+}
+
+async function assertSecondRow(frame, row = ".cp-toolbar-bottom") {
+  const tree = await assertMeetsBar(frame, TREE, 900);
+  const box = await rect(frame, row);
+  near(box.x, tree.x + tree.width, `${row} starts where the tree ends`);
+  const content = await rect(frame, "#cp-app-drive-content-container");
+  near(content.x, tree.x + tree.width, "the content starts where the tree ends");
+  assert.ok(content.y >= box.y + box.height - TOLERANCE, `the content is below ${row}`);
+}
+
+async function assertNoOverflow(frame) {
+  const row = await rect(frame, ".cp-toolbar-bottom");
+  for (const button of await frame.locator(".cp-toolbar-bottom button:visible").all()) {
+    const box = await button.evaluate((node) => node.getBoundingClientRect().toJSON());
+    assert.ok(box.x >= row.x - TOLERANCE && box.right <= row.x + row.width + TOLERANCE, `a toolbar button leaves the row: ${box.x} to ${box.right}`);
+  }
+}
+
+async function assertStacked(frame, sidebar, width) {
+  const row = await rect(frame, ".cp-toolbar-bottom");
+  near(row.x, 0, "the second row starts at the edge");
+  near(row.width, width, "the second row spans a phone");
+  const box = await rect(frame, sidebar);
+  near(box.width, width, `${sidebar} spans a phone`);
+  assert.ok(box.y >= row.y + row.height - TOLERANCE, `${sidebar} is stacked below the second row`);
+}
+
+// A team view without a drive keeps CryptPad's layout: the sidebar below the toolbar, the page beside it.
+async function assertTeamPage(frame) {
+  await settle(frame);
+  const toolbar = await rect(frame, "#cp-toolbar");
+  const side = await rect(frame, "#cp-sidebarlayout-leftside");
+  const view = await rect(frame, "#cp-sidebarlayout-rightside");
+  near(side.y, toolbar.y + toolbar.height, "the sidebar starts below the toolbar");
+  near(side.y + side.height, 900, "the sidebar reaches the foot");
+  near(view.x, side.x + side.width, "the page is beside the sidebar");
+  near(view.y, side.y, "the page starts with the sidebar");
+}
+
+async function dragSplitter(frame, distance) {
+  const box = await frame.locator(".cp-splitter").boundingBox();
+  const mouse = frame.page().mouse;
+  await mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await mouse.down();
+  await mouse.move(box.x + box.width / 2 + distance, box.y + box.height / 2, { steps: 5 });
+  await mouse.up();
 }
 
 for (const width of WIDTHS) {
@@ -390,6 +562,193 @@ for (const width of WIDTHS) {
           }
         });
       }
+
+      test("the sidebar row colours are mixed from the theme", { timeout: SLOW }, async () => {
+        const { frame } = pages.drive;
+        for (const [name, mix] of [
+          ["--nav-hover", "color-mix(in srgb, var(--text) 7%, transparent)"],
+          ["--nav-current", "color-mix(in srgb, var(--accent) 14%, var(--bg))"],
+          ["--nav-current-text", "color-mix(in srgb, var(--accent) 80%, var(--text))"],
+        ]) {
+          assert.notEqual(await token(frame, name), "", `${name} is declared`);
+          assert.equal(await resolved(frame, "backgroundColor", `var(${name})`), await resolved(frame, "backgroundColor", mix), name);
+        }
+      });
+
+      test("drive: the tree's rows are the kit's, on no cards", { timeout: SLOW }, async () => {
+        const { frame } = pages.drive;
+        await frame.locator(treeRow("Drive")).click();
+        await assertSidebarRows(frame, treeRow("Drive"), treeRow("Recent"));
+        for (const group of ["ul.cp-app-drive-tree-category", "ul.cp-app-drive-tree-docs"]) {
+          await assertToken(frame, "backgroundColor", `${TREE} ${group}`, "transparent");
+          assert.equal(await style(frame, `${TREE} ${group}`, "boxShadow"), "none", `${group} casts no shadow`);
+        }
+        const icons = [];
+        for (const name of ["Recent", "Drive", "Trash"]) {
+          icons.push((await rect(frame, `${treeRow(name)} > svg`)).x);
+        }
+        near(icons[1], icons[0], "the root's icon aligns with the other rows'");
+        near(icons[2], icons[0], "the icons align");
+        const expander = await style(frame, `${treeRow("Drive")} > .cp-app-drive-icon-expcol`, "color");
+        const ratio = await contrast(frame, expander, await resolved(frame, "backgroundColor", "var(--nav-current)"));
+        assert.ok(ratio >= 3, `the expander on the current row is ${ratio.toFixed(2)}:1`);
+      });
+
+      test("drive: a selected subfolder is the current row", { timeout: SLOW }, async () => {
+        const { frame } = pages.drive;
+        await expand(frame, "Drive");
+        await expand(frame, "Projects");
+        await frame.locator(treeRow("Planting plan")).click();
+        await assertNavRow(frame, treeRow("Planting plan"), true);
+        await assertNavRow(frame, treeRow("Projects"), false);
+        const [parent, child] = [await rect(frame, treeRow("Projects")), await rect(frame, treeRow("Planting plan"))];
+        assert.ok(child.x > parent.x, "a child is indented");
+        const toggle = await rect(frame, `${treeRow("Projects")} > .cp-app-drive-icon-expcol`);
+        const tree = await rect(frame, TREE);
+        assert.ok(toggle.x >= tree.x && toggle.x + toggle.width <= (await rect(frame, `${treeRow("Projects")} > svg`)).x + TOLERANCE, "the expander precedes its icon");
+        near(toggle.y + toggle.height / 2, parent.y + parent.height / 2, "the expander sits on its row's centre line");
+        await frame.locator(treeRow("Drive")).click();
+      });
+
+      for (const [path, current, other] of [["settings", "Account", "Profile"], ["notifications", "All", "History"], ["teams", "Teams", "New"]]) {
+        test(`${path}: the categories are the kit's rows`, { timeout: SLOW }, async () => {
+          const { frame, context } = await openApp({ path: `/${path}/`, width, scheme });
+          await assertSidebarRows(frame, category(current), category(other));
+          await context.close();
+        });
+      }
+
+      test("a team's narrow sidebar and drive use the kit's rows", { timeout: SLOW }, async () => {
+        const { page, frame, context } = await openApp({ path: "/teams/", width, scheme });
+        await frame.locator(TEAM).click();
+        const team = await settledFrame(page, treeRow("Drive"));
+        await page.mouse.move(width - 1, 899);
+        await assertNavRow(team, category("Drive"), true);
+        await assertNavRow(team, category("Members"), false);
+        const row = await rect(team, category("Members"));
+        const side = await rect(team, "#cp-sidebarlayout-leftside");
+        assert.ok(row.x >= side.x && row.x + row.width <= side.x + side.width, "a narrow row stays in its sidebar");
+        assert.ok(row.width >= (await px(team, "var(--target)")) - TOLERANCE, `a narrow row is a target wide, not ${row.width}`);
+        await assertSidebarRows(team, treeRow("Drive"), treeRow("Recent"));
+        await context.close();
+      });
+
+      test("a calendar's row takes the sidebar row's box and hover", { timeout: SLOW }, async () => {
+        const { frame, context } = await openApp({ path: "/calendar/", width, scheme });
+        const entry = ".cp-calendar-entry:not(.cp-ghost)";
+        if (!(await frame.locator(entry).isVisible())) {
+          await frame.locator(".cp-toolbar-bottom button:visible").first().click();
+        }
+        await assertNavBox(frame, entry);
+        await assertHover(frame, entry);
+        await context.close();
+      });
+
+      test("drive: the sidebar meets the top bar", { timeout: SLOW }, async () => {
+        const { frame, page, context } = await openApp({ path: "/drive/", width, scheme });
+        if (width <= 600) {
+          await assertStacked(frame, TREE, width);
+          await context.close();
+          return;
+        }
+        await assertSecondRow(frame);
+        const before = (await rect(frame, TREE)).width;
+        await dragSplitter(frame, 80);
+        near((await rect(frame, TREE)).width, before + 80, "the splitter resizes the tree");
+        await assertSecondRow(frame);
+        await page.setViewportSize({ width: 601, height: 900 });
+        await settle(frame);
+        await assertSecondRow(frame);
+        await assertNoOverflow(frame);
+        await page.setViewportSize({ width, height: 900 });
+        await frame.locator(".cp-toolbar-bottom .cp-toolbar-history-button, .cp-toolbar-bottom button:has-text('History')").first().click();
+        await frame.locator(".cp-toolbar-history").waitFor({ state: "visible" });
+        await assertSecondRow(frame, ".cp-toolbar-history");
+        await context.close();
+      });
+
+      test("a team's drive: the sidebars meet the top bar", { timeout: SLOW }, async () => {
+        const { page, frame, context } = await openApp({ path: "/teams/", width, scheme });
+        await frame.locator(TEAM).click();
+        const team = await settledFrame(page, treeRow("Drive"));
+        const side = "#cp-sidebarlayout-leftside";
+        // A narrow sidebar widens under the pointer.
+        const away = async () => {
+          await page.mouse.move(page.viewportSize().width - 1, 899);
+          await settle(team);
+        };
+        await away();
+        if (width <= 600) {
+          await assertStacked(team, side, width);
+          await context.close();
+          return;
+        }
+        const assertLayout = async () => {
+          const narrow = await assertMeetsBar(team, side, 900);
+          near((await rect(team, TREE)).x, narrow.x + narrow.width, "the tree follows the narrow sidebar");
+          await assertSecondRow(team);
+        };
+        await assertLayout();
+        const before = (await rect(team, TREE)).width;
+        await dragSplitter(team, 80);
+        await away();
+        near((await rect(team, TREE)).width, before + 80, "the splitter resizes the tree");
+        await assertLayout();
+        await page.setViewportSize({ width: 601, height: 900 });
+        await away();
+        await assertLayout();
+        await assertNoOverflow(team);
+        await page.setViewportSize({ width, height: 900 });
+        await team.locator(category("Members")).click();
+        await away();
+        await assertTeamPage(team);
+        await team.locator(category("Drive")).click();
+        await away();
+        await assertLayout();
+        await team.locator(category("Back to teams")).click();
+        await team.locator(TEAM).waitFor();
+        await away();
+        await assertTeamPage(team);
+        await context.close();
+      });
+
+      test("drive: a restricted folder's row stays muted", { timeout: SLOW }, async () => {
+        const { frame } = pages.drive;
+        const row = frame.locator(treeRow("Trash"));
+        // The class CryptPad gives a shared folder the account can no longer open.
+        await row.evaluate((node) => node.classList.add("cp-app-drive-element-restricted"));
+        await frame.page().mouse.move(0, 0);
+        await settle(frame);
+        await assertToken(frame, "color", treeRow("Trash"), "var(--muted)");
+        assert.notEqual(await resolved(frame, "color", "var(--muted)"), await resolved(frame, "color", "var(--text)"));
+        await row.evaluate((node) => node.classList.remove("cp-app-drive-element-restricted"));
+      });
+
+      for (const name of ["drive", "settings"]) {
+        test(`${name}: the storage bar's fill stands out from its track`, { timeout: SLOW }, async () => {
+          const { frame } = pages[name];
+          const fill = frame.locator(".cp-limit-bar .cp-limit-usage").first();
+          await fill.waitFor({ state: "attached" });
+          const track = await style(frame, ".cp-limit-bar", "backgroundColor");
+          for (const state of ["warning", "above", "normal"]) {
+            const colour = await fill.evaluate((node, name) => {
+              node.className = `cp-limit-usage cp-limit-usage-${name}`;
+              return getComputedStyle(node).backgroundColor;
+            }, state);
+            const ratio = await contrast(frame, colour, track);
+            assert.ok(ratio >= 3, `${state}: ${colour} on ${track} is ${ratio.toFixed(2)}:1`);
+          }
+        });
+      }
+
+      test("settings: stacked categories keep the room below them", { timeout: SLOW }, async () => {
+        assert.equal(await style(pages.settings.frame, "#cp-sidebarlayout-leftside", "paddingBottom"), width <= 600 ? "20px" : "0px");
+      });
+
+      test("settings: the sidebar meets the top bar", { timeout: SLOW }, async () => {
+        if (width <= 600) return;
+        await assertMeetsBar(pages.settings.frame, "#cp-sidebarlayout-leftside", 900);
+      });
 
       test("the 404 page is a gate page", { timeout: SLOW }, async () => {
         const { frame, context } = await openGate({ path: "/nope/missing/", width, scheme, ready: ".gate" });

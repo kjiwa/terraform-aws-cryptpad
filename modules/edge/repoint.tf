@@ -1,6 +1,6 @@
 # Keeps the distribution's VPC origin pointed at the running instance.
 module "repoint" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/vpc-origin-repoint?ref=125ac44c3158b6746f39386f29e12d998ce1243d" # v0.8.0
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/vpc-origin-repoint?ref=b7d8e4f0efdb6e5808dbe3cab99af880b4345d72" # v0.12.0
 
   name                  = var.name
   region                = var.region

@@ -257,13 +257,18 @@ variable "suite" {
 }
 
 variable "suite_css" {
-  description = "The suite kit stylesheet (string) that sizes the toolbar, menus, buttons and gate pages; its first line must be /* suite-kit 1 */. Required with suite."
+  description = "The suite kit stylesheet (string) that sizes the toolbar, menus, buttons and gate pages; its first line must be /* suite-kit 1 */ and it must declare --nav-current, as the kit of passkey-portal v0.12.0 or later does. Required with suite."
   type        = string
   default     = null
 
   validation {
     condition     = var.suite_css == null || startswith(var.suite_css, "/* suite-kit 1 */")
     error_message = "suite_css must start with the line /* suite-kit 1 */, because that line names the kit version the toolbar and pages are written for."
+  }
+
+  validation {
+    condition     = var.suite_css == null || can(regex("--nav-current:", var.suite_css))
+    error_message = "suite_css must declare --nav-current, because the sidebar rows take their colours from the kit."
   }
 
   validation {
