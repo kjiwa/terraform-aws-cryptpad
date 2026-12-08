@@ -2,6 +2,14 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.12.1] - 2026-12-08
+
+Needs a new apply. The apply changes the response headers policy in place.
+
+### Changed
+
+- HSTS lasts two years and sends `includeSubDomains` and `preload`, so every subdomain of the main and sandbox hostnames must serve HTTPS.
+
 ## [0.12.0] - 2026-12-08
 
 Needs a new apply; the apply replaces the instance.
