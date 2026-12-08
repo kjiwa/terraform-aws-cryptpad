@@ -2,6 +2,16 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.12.0] - 2026-12-08
+
+Needs a new apply; the apply replaces the instance.
+
+### Changed
+
+- With `suite`, the drive tree and the category list of every sidebar page are the suite kit's sidebar row: transparent, 44px tall, with the current row tinted and bold, and no cards or shadows. Calendar entries take the row's box and hover. `suite_css` must be the kit of passkey-portal v0.12.0 or later, which declares the row colours.
+- With `suite`, above 600px the drive's sidebar runs from the top bar down, and the second toolbar row sits over the content only.
+- Every keel module is pinned to v0.12.0, whose error pages put the status link below the card.
+
 ## [0.11.0] - 2026-12-07
 
 Needs a new apply; the apply replaces the instance.
