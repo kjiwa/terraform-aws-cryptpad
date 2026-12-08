@@ -63,7 +63,7 @@ CloudFront redirects a browser from the main host's `/`, `/index.html`, `/featur
 
 The switcher, the names and the not-found page come from edits the converge script makes to copies of the release's own files, listed in `build/app/instance/brand-patches.json`. A release that no longer matches an edit keeps its own file and the converge log says so. `scripts/check-brand-anchors.sh` checks the edits and every language against the default `cryptpad_version`.
 
-`tests/chrome` builds a CryptPad the way an instance installs it and asserts in Chromium that the toolbar, menus and drive match the kit's tokens: `sh tests/chrome/install.sh && node --test tests/chrome/chrome.test.mjs`. `tests/chrome/suite-kit.ref` pins the kit it fetches.
+`tests/chrome` builds a CryptPad the way an instance installs it and asserts in Chromium that the toolbar, menus, drive and settings sidebars match the kit's tokens and that controls take the page's font: `sh tests/chrome/install.sh && node --test tests/chrome/chrome.test.mjs`. `tests/chrome/suite-kit.ref` pins the kit it fetches.
 
 Removing `suite` removes the edits at the next replacement. The instance keeps its name until the admin panel changes it. A document's tab title stays the document's name, as CryptPad sets it.
 
@@ -168,5 +168,6 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 | dns\_records | Records to publish at the DNS host: the certificate validation records and a CNAME from each host to the distribution. |
 | instance\_role\_arn | ARN of the instance's IAM role. |
 | launch\_url | The portal tile target: with single sign-on forced and one provider, CryptPad's login page starts SSO without a click and sends an already signed-in browser to the drive. |
+| status\_url | URL of the public status page, served while CryptPad is down. |
 | volume\_id | ID of the data volume holding every user's data. |
 <!-- END_TF_DOCS -->

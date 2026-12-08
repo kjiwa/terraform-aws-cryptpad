@@ -7,3 +7,8 @@ output "behaviors" {
   description = "CloudFront ordered cache behaviors for the distribution (modules/edge status_behaviors)."
   value       = module.core.behaviors
 }
+
+output "path" {
+  description = "Path of the status page on the distribution's main host."
+  value       = "${local.path_prefix}/"
+}

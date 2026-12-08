@@ -2,6 +2,18 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.11.0] - 2026-12-07
+
+Needs a new apply; the apply replaces the instance.
+
+### Added
+
+- `status_url` output: the status page's URL, for a portal or another app to link to.
+
+### Changed
+
+- With `suite`, the drive's sidebar and the category list of the settings page, and of every page that shares its layout, are ruled off from their content above 600px.
+
 ## [0.10.0] - 2026-12-07
 
 Needs a new apply; the apply replaces the instance.

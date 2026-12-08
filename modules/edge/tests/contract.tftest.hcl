@@ -70,6 +70,7 @@ variables {
     sandbox = "docs-sandbox.example.com"
   }
   error_pages = { title = "Documents" }
+  status_url  = "/_status/"
   status_origins = [
     {
       origin_id                = "status-s3"

@@ -28,6 +28,11 @@ output "launch_url" {
   value       = "https://${var.hosts.main}/login/"
 }
 
+output "status_url" {
+  description = "URL of the public status page, served while CryptPad is down."
+  value       = "https://${var.hosts.main}${module.status.path}"
+}
+
 output "alarm_topic_arn" {
   description = "ARN of the alarm topic: the site-down alarm, the AMI updater, the watchdogs and the backup-failure rule notify it, and the callers' own alarms may too."
   value       = module.monitoring.alarm_topic_arn
