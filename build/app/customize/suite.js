@@ -7,11 +7,13 @@ define([
 ], function (Config, h, Suite) {
     // The apps run on the sandbox origin; the main origin names this app.
     var host = new URL(Config.httpUnsafeOrigin || window.location.origin).host;
+    var path = function (app) { return new URL(app.url).pathname; };
     var here = Suite.apps.filter(function (app) { return new URL(app.url).host === host; });
-    // Apps may share this host: the page's path picks one, and any other page is this app's.
-    var current = here.filter(function (app) {
-        return window.location.pathname.indexOf(new URL(app.url).pathname) === 0;
-    })[0] || here.filter(function (app) { return app.name === Suite.title; })[0] || here[0];
+    // Apps may share this host. The longest path over the page names it; a page
+    // under none belongs to the documents, which the suite lists at /login/ or /drive/.
+    var current = here.filter(function (app) { return window.location.pathname.indexOf(path(app)) === 0; })
+        .sort(function (a, b) { return path(b).length - path(a).length; })[0] ||
+        here.filter(function (app) { return /^\/(login|drive)\//.test(path(app)); })[0];
     var links = [{ name: 'Home', url: Suite.url }].concat(Suite.apps.map(function (app) {
         return { name: app.name, url: app.url, current: app === current };
     }));

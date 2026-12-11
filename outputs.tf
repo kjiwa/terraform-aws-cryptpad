@@ -29,7 +29,7 @@ output "launch_url" {
 }
 
 output "chat_url" {
-  description = "The portal tile target for team chat: CryptPad's Teams page, where each team has its chat."
+  description = "The portal tile target for team chat: CryptPad's Teams page, where each team has its chat. A signed-out visitor is asked to log in, then returned there."
   value       = "https://${var.hosts.main}/teams/"
 }
 
