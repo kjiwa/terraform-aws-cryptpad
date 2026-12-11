@@ -247,7 +247,7 @@ async function assertSwitcher(frame, appName) {
   assert.equal((await frame.locator(`${list} [aria-current="page"]`).innerText()).trim(), appName);
   assert.deepEqual(
     (await frame.locator(`${list} [role="menuitem"]`).allInnerTexts()).map((text) => text.trim()),
-    ["Home", "Docs", "Mail"],
+    ["Home", "Chat", "Docs", "Mail"],
   );
   await frame.locator(button).click();
 }
@@ -617,6 +617,12 @@ for (const width of WIDTHS) {
           await context.close();
         });
       }
+
+      test("team chat: the switcher names the app at this path", { timeout: SLOW }, async () => {
+        const { frame, context } = await openApp({ path: "/teams/", width, scheme });
+        await assertSwitcher(frame, "Chat");
+        await context.close();
+      });
 
       test("a team's narrow sidebar and drive use the kit's rows", { timeout: SLOW }, async () => {
         const { page, frame, context } = await openApp({ path: "/teams/", width, scheme });

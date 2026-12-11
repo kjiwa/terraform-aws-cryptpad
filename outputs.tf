@@ -28,6 +28,11 @@ output "launch_url" {
   value       = "https://${var.hosts.main}/login/"
 }
 
+output "chat_url" {
+  description = "The portal tile target for team chat: CryptPad's Teams page, where each team has its chat."
+  value       = "https://${var.hosts.main}/teams/"
+}
+
 output "status_url" {
   description = "URL of the public status page, served while CryptPad is down."
   value       = "https://${var.hosts.main}${module.status.path}"

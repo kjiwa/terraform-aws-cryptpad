@@ -166,6 +166,7 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 | alarm\_topic\_arn | ARN of the alarm topic: the site-down alarm, the AMI updater, the watchdogs and the backup-failure rule notify it, and the callers' own alarms may too. |
 | asg\_name | Auto Scaling group name, for instance refreshes and break-glass access. |
 | build\_project\_name | CodeBuild project that builds the bundle, for starting a rebuild by hand. |
+| chat\_url | The portal tile target for team chat: CryptPad's Teams page, where each team has its chat. |
 | dns\_records | Records to publish at the DNS host: the certificate validation records and a CNAME from each host to the distribution. |
 | instance\_role\_arn | ARN of the instance's IAM role. |
 | launch\_url | The portal tile target: with single sign-on forced and one provider, CryptPad's login page starts SSO without a click and sends an already signed-in browser to the drive. |
