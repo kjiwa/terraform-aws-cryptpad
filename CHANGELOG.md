@@ -2,6 +2,18 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.13.0] - 2026-12-10
+
+Needs a new apply; the apply replaces the instance.
+
+### Added
+
+- `chat_url`, a tile target for team chat.
+
+### Fixed
+
+- With `suite`, apps that share the documents hostname no longer all count as current: the switcher names the one whose path the page is under, and otherwise the documents app.
+
 ## [0.12.1] - 2026-12-08
 
 Needs a new apply. The apply changes the response headers policy in place.

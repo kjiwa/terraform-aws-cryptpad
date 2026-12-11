@@ -7,10 +7,16 @@ define([
 ], function (Config, h, Suite) {
     // The apps run on the sandbox origin; the main origin names this app.
     var host = new URL(Config.httpUnsafeOrigin || window.location.origin).host;
+    var path = function (app) { return new URL(app.url).pathname; };
+    var here = Suite.apps.filter(function (app) { return new URL(app.url).host === host; });
+    // Apps may share this host. The longest path over the page names it; a page
+    // under none belongs to the documents, which the suite lists at /login/ or /drive/.
+    var current = here.filter(function (app) { return window.location.pathname.indexOf(path(app)) === 0; })
+        .sort(function (a, b) { return path(b).length - path(a).length; })[0] ||
+        here.filter(function (app) { return /^\/(login|drive)\//.test(path(app)); })[0];
     var links = [{ name: 'Home', url: Suite.url }].concat(Suite.apps.map(function (app) {
-        return { name: app.name, url: app.url, current: new URL(app.url).host === host };
+        return { name: app.name, url: app.url, current: app === current };
     }));
-    var current = links.filter(function (link) { return link.current; })[0];
 
     // A link followed inside the sandbox frame would load there, so an app
     // passes its common object and the outer window navigates.

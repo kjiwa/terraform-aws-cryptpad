@@ -330,6 +330,19 @@ run "launch_url_is_the_login_page_of_the_main_host" {
   }
 }
 
+run "chat_url_is_the_teams_page_of_the_main_host" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = output.chat_url == "https://docs.example.com/teams/"
+    error_message = "chat_url must be the main host's /teams/ page."
+  }
+}
+
 run "status_url_is_the_status_page_of_the_main_host" {
   command = plan
   providers = {

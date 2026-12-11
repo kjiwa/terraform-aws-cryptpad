@@ -124,10 +124,10 @@ converge() {
 }
 
 # Both origins stay on the local ports. The switcher marks the app on the
-# server's own host.
+# server's own host, so every app there moves with it.
 configure_server() {
   sed "s|/var/lib/cryptpad|$WORK/data|" "$WORK/etc/config.js" >"$WORK/opt/$RELEASE_ID/app/config/config.js"
-  jq '.apps[0].url = "http://localhost:3000/login/"' "$WORK/etc/customize/suite.json" >"$WORK/suite.json.new"
+  jq '.apps[].url |= sub("^https://docs[.]example[.]com"; "http://localhost:3000")' "$WORK/etc/customize/suite.json" >"$WORK/suite.json.new"
   mv -f "$WORK/suite.json.new" "$WORK/data/customize/suite.json"
 }
 

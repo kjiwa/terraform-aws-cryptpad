@@ -53,7 +53,7 @@ See [examples/minimal](examples/minimal). The identity provider needs a confiden
 
 `suite` names the product CryptPad belongs to, its home page and its apps. The instance then:
 
-- shows the icon and `suite.name`, linked to `suite.url`, on the toolbar and on the sign-in, password, information and not-found pages. The toolbar adds a menu button naming the current app, the one served on `hosts.main`, that lists Home and the apps; the other pages show the home link only;
+- shows the icon and `suite.name`, linked to `suite.url`, on the toolbar and on the sign-in, password, information and not-found pages. The toolbar adds a menu button naming the current app, that lists Home and the apps; the other pages show the home link only. Apps may share `hosts.main`, such as team chat at `chat_url`: the one whose path the page is under is current, and any other page belongs to the app at `/login/` or `/drive/`;
 - sizes the toolbar, menus, buttons, drive tree and gate pages from the suite kit, `suite_css`, which is the stylesheet every app of the suite shares, so the bars of the apps match;
 - draws the drive tree and the category list of every sidebar page as the kit's sidebar row, and above 600px runs the sidebars of the drive and of a team's drive up to the top bar, with the second toolbar row over the content only;
 - shows the account as a square button, with the name and address in its panel;
@@ -166,6 +166,7 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 | alarm\_topic\_arn | ARN of the alarm topic: the site-down alarm, the AMI updater, the watchdogs and the backup-failure rule notify it, and the callers' own alarms may too. |
 | asg\_name | Auto Scaling group name, for instance refreshes and break-glass access. |
 | build\_project\_name | CodeBuild project that builds the bundle, for starting a rebuild by hand. |
+| chat\_url | The portal tile target for team chat: CryptPad's Teams page, where each team has its chat. A signed-out visitor is asked to log in, then returned there. |
 | dns\_records | Records to publish at the DNS host: the certificate validation records and a CNAME from each host to the distribution. |
 | instance\_role\_arn | ARN of the instance's IAM role. |
 | launch\_url | The portal tile target: with single sign-on forced and one provider, CryptPad's login page starts SSO without a click and sends an already signed-in browser to the drive. |
