@@ -320,6 +320,13 @@ html body .cp-toolbar-top .cp-toolbar-user-dropdown .cp-dropdown-content {
     margin-top: var(--space-1);
 }
 
+// The account panel hangs from the bar's bottom edge, right-aligned to the avatar,
+// as the kit's menus do: the bar centres the avatar, so half the slack is added.
+html body .cp-toolbar-top .cp-toolbar-user-dropdown .cp-dropdown-content {
+    top: calc(100% + (var(--bar) + 1px - var(--target)) / 2);
+    margin-right: 0;
+}
+
 // The panel's first row names the account in place of CryptPad's logo.
 html body .cp-toolbar-user .cp-user-menu-logo {
     display: none;

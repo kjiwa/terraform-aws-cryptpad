@@ -2,6 +2,14 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.13.1] - 2026-12-11
+
+Needs a new apply; the apply replaces the instance.
+
+### Fixed
+
+- With `suite`, the account panel hangs from the bottom edge of the bar and ends at the avatar's right edge, as the other apps' menus do, instead of opening 7px higher and 5px further left.
+
 ## [0.13.0] - 2026-12-10
 
 Needs a new apply; the apply replaces the instance.
