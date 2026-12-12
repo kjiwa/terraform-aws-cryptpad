@@ -299,7 +299,12 @@ async function assertUserPanel(frame) {
   await frame.locator(`${ACCOUNT} > button`).click();
   const list = `${ACCOUNT} .cp-dropdown-content`;
   await frame.locator(list).waitFor({ state: "visible" });
-  near((await rect(frame, list)).width, await px(frame, "var(--menu-width)"), "panel width");
+  const panel = await rect(frame, list);
+  const bar = await rect(frame, TOP);
+  const edge = await px(frame, "100vw");
+  near(panel.width, await px(frame, "min(var(--menu-width), 100vw - 2 * var(--space-3))"), "panel width");
+  near(panel.x + panel.width, edge - (await px(frame, "var(--space-3)")), "the panel's right edge");
+  near(panel.y, bar.y + bar.height + (await px(frame, "var(--space-1)")), "the panel's top");
   await assertToken(frame, "borderTopLeftRadius", list, "var(--radius)");
   assert.equal(await style(frame, list, "borderTopWidth"), "1px");
   assert.equal(await style(frame, list, "boxShadow"), "none");
