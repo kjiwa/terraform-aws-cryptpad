@@ -5,6 +5,7 @@ module.exports = {
     enforceMFA: ${enforce_mfa},
     adminKeys: ${jsonencode(admin_keys)},
     removeDonateButton: true,
+    defaultStorageLimit: ${storage_limit_bytes},
 
     filePath: ${jsonencode("${data_dir}/datastore")},
     archivePath: ${jsonencode("${data_dir}/archive")},

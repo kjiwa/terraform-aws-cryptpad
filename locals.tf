@@ -53,6 +53,8 @@ locals {
       data_dir    = local.data_dir
       enforce_mfa = var.enforce_mfa
       admin_keys  = var.admin_keys
+
+      storage_limit_bytes = var.storage_limit_mib * 1024 * 1024
     })
     "messages.js" = templatefile("${path.module}/templates/messages.js.tftpl", {
       override_register_hint = var.sso_drive_key == "required"

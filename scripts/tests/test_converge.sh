@@ -52,6 +52,15 @@ cat >"$WORK/bin/flock" <<'STUB'
 #!/bin/sh
 exit 0
 STUB
+cat >"$WORK/bin/findmnt" <<'STUB'
+#!/bin/sh
+echo /dev/stubdata
+STUB
+cat >"$WORK/bin/resize2fs" <<'STUB'
+#!/bin/sh
+echo "resize2fs $*" >>"$CALLS"
+[ -z "${RESIZE_FAILS:-}" ] || exit 1
+STUB
 cat >"$WORK/bin/runuser" <<'STUB'
 #!/bin/sh
 shift 3
@@ -216,6 +225,21 @@ test_fresh_install() {
   assert_eq "service enabled then restarted" "systemctl enable cryptpad.service
 systemctl restart cryptpad.service" "$(systemctl_calls)"
   assert_eq "no staging leftovers" "$_sha" "$(releases)"
+}
+
+test_data_filesystem_grows_with_its_volume() {
+  reset
+  publish one >/dev/null
+  converge >/dev/null
+  assert_eq "resized the data device" "resize2fs /dev/stubdata" "$(grep '^resize2fs' "$CALLS" || true)"
+}
+
+test_failed_resize_does_not_block_a_release() {
+  reset
+  _sha="$(publish one)"
+  assert_eq "exit status" "exit=0" "$(RESIZE_FAILS=1 converge)"
+  assert_eq ".release" "$_sha" "$(cat "$DATA/.release")"
+  assert_eq "the failure is logged" "1" "$(grep -c 'WARNING: could not grow' "$WORK/out")"
 }
 
 test_sso_js_carries_the_secret() {
@@ -635,6 +659,8 @@ main() {
   test_missing_translations_catalogue_keeps_the_override
   test_withdrawn_suite_is_removed
   test_missing_pointer_fails
+  test_data_filesystem_grows_with_its_volume
+  test_failed_resize_does_not_block_a_release
   finish
 }
 

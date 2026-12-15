@@ -58,6 +58,16 @@ load_env() {
   [ -n "${DATA_DIR:-}" ] || fail "DATA_DIR missing from $INSTANCE_ENV"
 }
 
+# Raising data_volume_size_gib grows the volume in place, but not the filesystem
+# on it. resize2fs changes nothing on a filesystem that already fills its volume,
+# and a failure must not hold back a release.
+grow_data_filesystem() {
+  if ! _grow_data_filesystem_dev="$(findmnt -n -o SOURCE "$DATA_DIR")" ||
+    ! resize2fs "$_grow_data_filesystem_dev" >/dev/null 2>&1; then
+    log "WARNING: could not grow the filesystem on $DATA_DIR"
+  fi
+}
+
 # Not part of the AL2023 base image.
 ensure_jq() {
   command -v jq >/dev/null 2>&1 && return 0
@@ -527,6 +537,7 @@ converge_release() {
 main() {
   trap 'rm -rf "$OPT_DIR"/.incoming-*' EXIT
   load_env
+  grow_data_filesystem
   ensure_jq
   _main_pointer="$(fetch_pointer)"
   converge_release "$_main_pointer"
