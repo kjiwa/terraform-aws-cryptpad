@@ -291,6 +291,50 @@ run "no_admin_keys_by_default" {
   }
 }
 
+run "storage_limit_defaults_to_one_gib_per_person" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = strcontains(local.config_objects["config.js"], "defaultStorageLimit: 1073741824,")
+    error_message = "config.js must set defaultStorageLimit to 1 GiB, or CryptPad caps each drive at 50 MB."
+  }
+}
+
+run "storage_limit_is_rendered_in_bytes" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  variables {
+    storage_limit_mib = 2048
+  }
+
+  assert {
+    condition     = strcontains(local.config_objects["config.js"], "defaultStorageLimit: 2147483648,")
+    error_message = "storage_limit_mib must reach defaultStorageLimit as bytes."
+  }
+}
+
+run "rejects_a_storage_limit_of_zero" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  variables {
+    storage_limit_mib = 0
+  }
+
+  expect_failures = [var.storage_limit_mib]
+}
+
 run "keel_memory_fit_check_is_delivered" {
   command = plan
   providers = {
@@ -327,19 +371,6 @@ run "launch_url_is_the_login_page_of_the_main_host" {
   assert {
     condition     = output.launch_url == "https://docs.example.com/login/"
     error_message = "launch_url must be the main host's /login/ page."
-  }
-}
-
-run "chat_url_is_the_teams_page_of_the_main_host" {
-  command = plan
-  providers = {
-    aws           = aws
-    aws.us_east_1 = aws.us_east_1
-  }
-
-  assert {
-    condition     = output.chat_url == "https://docs.example.com/teams/"
-    error_message = "chat_url must be the main host's /teams/ page."
   }
 }
 

@@ -2,6 +2,22 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.14.0] - 2026-12-14
+
+Needs a new apply; the apply replaces the instance.
+
+### Added
+
+- `storage_limit_mib`, the quota of each person's and each team's drive, 1024 by default. CryptPad's own default, which earlier releases used, is 50 MB.
+
+### Fixed
+
+- Raising `data_volume_size_gib` now grows the filesystem on the data volume too. Until this release only the EBS volume grew.
+
+### Removed
+
+- The `chat_url` output.
+
 ## [0.13.1] - 2026-12-11
 
 Needs a new apply; the apply replaces the instance.

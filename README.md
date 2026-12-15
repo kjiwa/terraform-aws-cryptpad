@@ -53,7 +53,7 @@ See [examples/minimal](examples/minimal). The identity provider needs a confiden
 
 `suite` names the product CryptPad belongs to, its home page and its apps. The instance then:
 
-- shows the icon and `suite.name`, linked to `suite.url`, on the toolbar and on the sign-in, password, information and not-found pages. The toolbar adds a menu button naming the current app, that lists Home and the apps; the other pages show the home link only. Apps may share `hosts.main`, such as team chat at `chat_url`: the one whose path the page is under is current, and any other page belongs to the app at `/login/` or `/drive/`;
+- shows the icon and `suite.name`, linked to `suite.url`, on the toolbar and on the sign-in, password, information and not-found pages. The toolbar adds a menu button naming the current app, that lists Home and the apps; the other pages show the home link only. Apps may share `hosts.main`: the one whose path the page is under is current, and any other page belongs to the app at `/login/` or `/drive/`;
 - sizes the toolbar, menus, buttons, drive tree and gate pages from the suite kit, `suite_css`, which is the stylesheet every app of the suite shares, so the bars of the apps match;
 - draws the drive tree and the category list of every sidebar page as the kit's sidebar row, and above 600px runs the sidebars of the drive and of a team's drive up to the top bar, with the second toolbar row over the content only;
 - shows the account as a square button, with the name and address in its panel;
@@ -102,6 +102,8 @@ Spot prices read for ca-central-1 on 2026-12-06 in the volume's zone, 10 GiB dat
 | `t4g.large`, 8 GiB | $0.0320 | $23.36 | about $25.00 |
 
 Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70, data volume (10 GiB gp3) $0.88, backup snapshots (incremental, about $0.05 per GiB stored) under $0.10 at this scale. CloudFront, CodeBuild, Lambda, EventBridge, S3, SSM and the watchdog's calls stay inside free tiers. `spot_enabled = false` pays On-Demand, which is $0.0184 per hour for `t4g.small` (about $13 a month) and roughly three times Spot at every size. A public IPv4 address ($3.65) is avoided, and there is no NAT gateway, load balancer or WAF. Egress to the internet is billed at the standard rate beyond the free allowance. The measured bill replaces this table after a full billing month.
+
+`storage_limit_mib` caps each person's drive and each team's, 1 GiB by default. All drives share the data volume with deleted documents still in CryptPad's archive, so when the quota times the number of people and teams nears `data_volume_size_gib`, raise that too. The volume grows online, within five minutes of the apply, and cannot shrink.
 
 ## Operations
 
@@ -154,6 +156,7 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 | spot\_enabled | Run the instance on Spot. False runs it On-Demand, at roughly three times the price and without reclaim outages. | `bool` | `true` | no |
 | sso\_drive\_key | Whether sign-in needs a personal CryptPad password: required (the default, so the server holds nothing that opens a drive), optional, or off (the server holds a per-account seed that opens the drive). | `string` | `"required"` | no |
 | sso\_plugin\_version | cryptpad/sso git tag the build installs. It must support the CryptPad version. | `string` | `"1.0.0"` | no |
+| storage\_limit\_mib | Quota in MiB of each person's and each team's drive, rendered into defaultStorageLimit. A default limit set in the admin panel overrides it. | `number` | `1024` | no |
 | suite | Suite CryptPad belongs to (object): its name, its home url, and the apps listed after Home in the order given; every url is an https:// URL and the home url has no #. It adds the app switcher, names the instance, sends sign-out and the root to the home url and replaces CryptPad's names. null keeps CryptPad as it ships. | ```object({ name = string url = string apps = optional(list(object({ name = string url = string })), []) })``` | `null` | no |
 | suite\_css | The suite kit stylesheet (string) that sizes the toolbar, menus, buttons and gate pages; its first line must be /* suite-kit 1 */ and it must declare --nav-current, as the kit of passkey-portal v0.12.0 or later does. Required with suite. | `string` | `null` | no |
 | theme\_css | Stylesheet whose :root colour tokens, and optional --font-body, --font-display, --focus and --radius, restyle CryptPad, the error pages and the status page. Null keeps the stock themes. | `string` | `null` | no |
@@ -166,7 +169,6 @@ Every size adds the same $1.64: root volume (8 GiB gp3 at $0.088 per GiB) $0.70,
 | alarm\_topic\_arn | ARN of the alarm topic: the site-down alarm, the AMI updater, the watchdogs and the backup-failure rule notify it, and the callers' own alarms may too. |
 | asg\_name | Auto Scaling group name, for instance refreshes and break-glass access. |
 | build\_project\_name | CodeBuild project that builds the bundle, for starting a rebuild by hand. |
-| chat\_url | The portal tile target for team chat: CryptPad's Teams page, where each team has its chat. A signed-out visitor is asked to log in, then returned there. |
 | dns\_records | Records to publish at the DNS host: the certificate validation records and a CNAME from each host to the distribution. |
 | instance\_role\_arn | ARN of the instance's IAM role. |
 | launch\_url | The portal tile target: with single sign-on forced and one provider, CryptPad's login page starts SSO without a click and sends an already signed-in browser to the drive. |

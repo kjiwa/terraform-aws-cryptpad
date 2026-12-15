@@ -149,6 +149,17 @@ variable "data_volume_size_gib" {
   }
 }
 
+variable "storage_limit_mib" {
+  description = "Quota in MiB of each person's and each team's drive, rendered into defaultStorageLimit. A default limit set in the admin panel overrides it."
+  type        = number
+  default     = 1024
+
+  validation {
+    condition     = var.storage_limit_mib >= 1 && var.storage_limit_mib == floor(var.storage_limit_mib)
+    error_message = "storage_limit_mib must be a whole number of at least 1."
+  }
+}
+
 variable "data_volume_snapshot_id" {
   description = "Snapshot to create the data volume from when a deployment is first applied, for rebuilding from a backup. A live deployment restores as docs/restore.md describes. Null creates an empty volume."
   type        = string
