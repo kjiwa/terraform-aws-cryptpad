@@ -2,6 +2,20 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.15.0] - 2026-12-24
+
+Needs a new apply.
+
+### Changed
+
+- keel v0.15.0 and status-page v0.18.0. The availability function runs with 512 MB where it had 128, so latency figures step down at the apply.
+
+### Upgrade
+
+- The `<name>-availability` CloudWatch dashboard is destroyed.
+- The repoint Lambda polls every 5 minutes, not every minute.
+- The AMI updater gains a parameter holding the reason of the refresh it started.
+
 ## [0.14.0] - 2026-12-14
 
 Needs a new apply; the apply replaces the instance.

@@ -15,7 +15,7 @@ locals {
 }
 
 module "core" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=a5253bbc2d1d8170b87cc0bf6b3b6d93ae572428" # v0.15.0
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=7ae32b62eeb3896169348570a73b2c4d2bebd6a2" # v0.18.0
 
   name_prefix      = var.name
   path_prefix      = local.path_prefix
