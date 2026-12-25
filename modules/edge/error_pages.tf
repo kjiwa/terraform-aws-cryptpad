@@ -1,5 +1,5 @@
 module "error_pages" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/error-pages?ref=b7d8e4f0efdb6e5808dbe3cab99af880b4345d72" # v0.12.0
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/error-pages?ref=6b23abfdbdf410ff8f61351375926a6a440e0868" # v0.15.0
 
   name             = var.name
   distribution_arn = aws_cloudfront_distribution.this.arn
