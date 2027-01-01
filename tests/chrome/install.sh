@@ -39,7 +39,7 @@ fetch_cryptpad() {
   if [ -f "$_fetch_app/.installed-$1" ]; then
     return 0
   fi
-  rm -rf "$WORK/opt"
+  rm -rf "${WORK:?}/opt"
   mkdir -p "$WORK/opt/$RELEASE_ID/node"
   git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$1" "$SOURCE_URL" "$_fetch_app" ||
     die "could not fetch CryptPad $1"
